@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Медичний Alias — Гра для медиків та ерудитів</title>
+    <!-- Підключення Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Підключення Tone.js для синтезу звукових ефектів без зовнішніх файлів -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Inter та JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top right, #e0f2fe, #f0f9ff 40%, #f8fafc 100%);
+            min-height: 100vh;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-mono-timer {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Кастомні стилі та анімації для карток (оптимізовано для 60 FPS на мобільних) */
+        .medical-card {
+            background: #ffffff;
+            box-shadow: 0 12px 28px -8px rgba(14, 116, 144, 0.14), 0 0 1px 1px rgba(14, 116, 144, 0.08);
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+        }
+
+        /* Стилі для свайп-картки з апаратним прискоренням */
+        #wordCardContainer {
+            touch-action: none;
+            cursor: grab;
+            will-change: transform, opacity;
+            transform: translate3d(0, 0, 0);
+        }
+        #wordCardContainer:active {
+            cursor: grabbing;
+        }
+
+        @keyframes pulse-urgent {
+            0%, 100% { transform: scale(1); color: #ef4444; }
+            50% { transform: scale(1.08); color: #b91c1c; }
+        }
+
+        .timer-urgent {
+            animation: pulse-urgent 0.8s infinite;
+        }
+
+        @keyframes card-pop {
+            0% { transform: scale(0.92) translateY(10px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        .animate-card-pop {
+            animation: card-pop 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Кастомний скролбар */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col justify-between p-3 sm:p-6">
+
+    <!-- Верхня панель / Заголовок -->
+    <header class="w-full max-w-2xl mx-auto flex items-center justify-between py-2 px-4 bg-white/80 backdrop-blur-md rounded-2xl shadow-sm border border-sky-100">
+        <div class="flex items-center gap-2.5">
+            <!-- SVG Іконка медичного хреста та пульсу -->
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 flex items-center justify-center text-white shadow-md shadow-teal-500/20">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 2a2 2 0 0 0-2 2v5H4a2 2 0 0 0-2 2v2c0 1.1.9 2 2 2h5v5c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2v-5h5a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-5V4a2 2 0 0 0-2-2h-2z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 leading-none">Медичний <span class="text-teal-600">Alias</span></h1>
+                <p class="text-xs text-slate-500 font-medium mt-0.5">Поясни термін без спільнокореневих слів</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Кнопка звуку -->
+            <button id="soundToggleBtn" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title="Увімкнути/вимкнути звук">
+                <svg id="soundOnIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <svg id="soundOffIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+            </button>
+            <!-- Кнопка правил -->
+            <button onclick="showRulesModal()" class="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold text-sm transition-colors flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+                <span class="hidden sm:inline">Правила</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Головний контейнер екранів -->
+    <main class="w-full max-w-2xl mx-auto my-auto py-4">
+
+        <!-- ЕКРАН 1: НАЛАШТУВАННЯ ГРИ -->
+        <section id="setupScreen" class="medical-card rounded-3xl p-5 sm:p-8 border border-white">
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-800 mb-5 flex items-center gap-2">
+                <span class="w-2 h-6 bg-teal-500 rounded-full"></span>
+                Налаштування партії
+            </h2>
+
+            <!-- Вибір рівня складності -->
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-slate-700 mb-2.5">1. Рівень складності словника:</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="difficultySelector">
+                    <button type="button" onclick="selectDifficulty('basic')" data-diff="basic" class="diff-btn text-left p-3.5 rounded-2xl border-2 border-teal-500 bg-teal-50/70 transition-all">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-teal-900 text-sm sm:text-base">🩺 Базовий (Першокурсник)</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-200 text-teal-800">Легко</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">Загальна анатомія, симптоми, базові інструменти та ліки.</p>
+                    </button>
+
+                    <button type="button" onclick="selectDifficulty('clinical')" data-diff="clinical" class="diff-btn text-left p-3.5 rounded-2xl border-2 border-slate-200 hover:border-sky-300 bg-white transition-all">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800 text-sm sm:text-base">🏥 Клінічний (Інтерн)</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">Середньо</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">Діагнози, синдроми, методи обстеження, фармакологія.</p>
+                    </button>
+
+                    <button type="button" onclick="selectDifficulty('expert')" data-diff="expert" class="diff-btn text-left p-3.5 rounded-2xl border-2 border-slate-200 hover:border-indigo-300 bg-white transition-all">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800 text-sm sm:text-base">🔬 Професорський (Експерт)</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Складно</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">Рідкісні патології, епоніми, біохімія, хірургічні втручання.</p>
+                    </button>
+
+                    <button type="button" onclick="selectDifficulty('mixed')" data-diff="mixed" class="diff-btn text-left p-3.5 rounded-2xl border-2 border-slate-200 hover:border-amber-300 bg-white transition-all">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800 text-sm sm:text-base">🚑 Консиліум (Мікс усіх)</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Всі рівні</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">Випадкові слова з усіх категорій з позначкою складності.</p>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Команди -->
+            <div class="mb-6">
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-sm font-semibold text-slate-700">2. Команди (від 2 до 4):</label>
+                    <button type="button" onclick="addTeam()" id="addTeamBtn" class="text-xs font-bold text-teal-600 hover:text-teal-700 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-200 transition">
+                        + Додати команду
+                    </button>
+                </div>
+                <div id="teamsList" class="space-y-2.5">
+                    <!-- Команди генеруються через JS -->
+                </div>
+            </div>
+
+            <!-- Параметри раунду -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-7 p-4 bg-slate-50 rounded-2xl border border-slate-200/70">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Час раунду</label>
+                    <select id="roundTimeSelect" class="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-teal-500">
+                        <option value="30">30 секунд</option>
+                        <option value="45">45 секунд</option>
+                        <option value="60" selected>60 секунд</option>
+                        <option value="90">90 секунд</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Балів для перемоги</label>
+                    <select id="winScoreSelect" class="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-teal-500">
+                        <option value="15">15 балів</option>
+                        <option value="25" selected>25 балів</option>
+                        <option value="40">40 балів</option>
+                        <option value="60">60 балів</option>
+                        <option value="80">80 балів</option>
+                        <option value="100">100 балів</option>
+                        <option value="150">150 балів</option>
+                        <option value="200">200 балів</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Штраф за пропуск</label>
+                    <select id="penaltySelect" class="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-teal-500">
+                        <option value="0">Без штрафу (0)</option>
+                        <option value="1" selected>-1 бал</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Останнє слово</label>
+                    <select id="lastWordRuleSelect" class="w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-teal-500">
+                        <option value="true" selected>Увімкнено (спільне)</option>
+                        <option value="false">Вимкнено (згорає)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Кнопка старту -->
+            <button onclick="startGame()" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold text-lg shadow-lg shadow-teal-600/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2">
+                <span>Почати чергування</span>
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+            </button>
+        </section>
+
+        <!-- ЕКРАН 2: ПЕРЕД РАУНДОМ (ГОТОВНІСТЬ КОМАНДИ) -->
+        <section id="preRoundScreen" class="hidden medical-card rounded-3xl p-6 sm:p-8 text-center border border-white">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-100 text-sky-800 text-xs font-bold uppercase tracking-wider mb-4">
+                Раунд <span id="roundNumberDisplay">1</span> • Ціль: <span id="targetScoreDisplay">25</span> балів
+            </div>
+
+            <p class="text-slate-500 font-medium text-sm mb-1">Зараз пояснює команда:</p>
+            <h2 id="currentTeamNameDisplay" class="text-3xl sm:text-4xl font-extrabold text-slate-900 mb-6">Інтерни</h2>
+
+            <!-- Таблиця поточних рахунків -->
+            <div id="scoreboardPreview" class="max-w-md mx-auto bg-slate-50 rounded-2xl p-4 mb-7 border border-slate-200/80 space-y-2">
+                <!-- Рахунок команд -->
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button onclick="confirmQuitGame()" class="py-3.5 px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-sm transition">
+                    Налаштування
+                </button>
+                <button onclick="beginRound()" class="flex-1 max-w-xs mx-auto sm:mx-0 py-4 px-8 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-bold text-lg shadow-lg shadow-teal-600/25 active:scale-[0.98] transition-all">
+                    Старт раунду!
+                </button>
+            </div>
+        </section>
+
+        <!-- ЕКРАН 3: АКТИВНИЙ РАУНД -->
+        <section id="activeRoundScreen" class="hidden flex flex-col gap-3">
+            <!-- Верхній інфо-бар раунду -->
+            <div class="medical-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between border border-white">
+                <div>
+                    <span class="text-xs font-semibold text-slate-400 uppercase block">Команда</span>
+                    <span id="activeTeamLabel" class="font-bold text-slate-800 text-base sm:text-lg truncate max-w-[130px] sm:max-w-[200px] block">Інтерни</span>
+                </div>
+
+                <!-- Таймер -->
+                <div class="flex flex-col items-center">
+                    <div id="timerDisplay" class="font-mono-timer text-3xl sm:text-4xl font-extrabold text-teal-600 tracking-tight">
+                        01:00
+                    </div>
+                </div>
+
+                <div class="text-right">
+                    <span class="text-xs font-semibold text-slate-400 uppercase block">За раунд</span>
+                    <span id="roundScoreBadge" class="font-extrabold text-xl sm:text-2xl text-slate-800">0</span>
+                </div>
+            </div>
+
+            <!-- Верхня підказка свайпу (Вгадано) -->
+            <button type="button" onclick="triggerSwipeAction(true)" class="w-full py-2.5 px-4 rounded-2xl bg-emerald-50/90 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <polyline points="18 15 12 9 6 15"></polyline>
+                </svg>
+                <span>Свайп догори — ВГАДАНО (+1 бал)</span>
+            </button>
+
+            <!-- Центральна інтерактивна картка зі словом -->
+            <div id="wordCardContainer" class="medical-card rounded-3xl p-6 sm:p-10 min-h-[290px] sm:min-h-[340px] flex flex-col items-center justify-center text-center relative border-2 border-teal-500/20 overflow-hidden">
+                <!-- Оверлей індикації свайпу -->
+                <div id="swipeOverlayBadge" class="pointer-events-none opacity-0 transition-opacity duration-150 absolute inset-0 flex items-center justify-center z-20 font-black text-2xl sm:text-3xl tracking-wider uppercase">
+                </div>
+
+                <!-- Бейдж складності слова та категорії -->
+                <div class="absolute top-4 left-4 right-4 flex items-center justify-between z-10">
+                    <span id="wordCategoryBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600">
+                        Анатомія
+                    </span>
+                    <span id="wordDifficultyBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-teal-100 text-teal-800">
+                        Базовий
+                    </span>
+                </div>
+
+                <!-- Головне слово в центрі (без підказки під час гри) -->
+                <div id="wordAnimationWrapper" class="my-4 w-full z-10 pointer-events-none">
+                    <h3 id="currentWordText" class="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight break-words leading-tight">
+                        Стетоскоп
+                    </h3>
+                </div>
+
+                <!-- Індикатор останнього слова -->
+                <div id="lastWordBanner" class="hidden absolute bottom-3 px-4 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold z-10">
+                    ⏰ Час вийшов! Останнє слово для всіх команд
+                </div>
+            </div>
+
+            <!-- Нижня підказка свайпу (Пропустити) -->
+            <button type="button" onclick="triggerSwipeAction(false)" class="w-full py-2.5 px-4 rounded-2xl bg-rose-50/90 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+                <span>Свайп донизу — ПРОПУСТИТИ (<span id="skipPenaltyHint">-1 бал</span>)</span>
+            </button>
+        </section>
+
+        <!-- ЕКРАН 4: ПІДСУМКИ РАУНДУ (РЕДАГУВАННЯ ВГАДАНИХ СЛІВ) -->
+        <section id="roundSummaryScreen" class="hidden medical-card rounded-3xl p-5 sm:p-8 border border-white">
+            <div class="text-center mb-5">
+                <h2 class="text-2xl font-extrabold text-slate-900">Результати раунду</h2>
+                <p class="text-sm text-slate-500 mt-1">Ви можете виправити статус слів, якщо випадково натиснули не туди</p>
+            </div>
+
+            <!-- Список слів раунду з перемикачами -->
+            <div id="roundWordsReviewList" class="max-h-64 overflow-y-auto space-y-2 mb-6 pr-1">
+                <!-- Генерується JS -->
+            </div>
+
+            <div class="flex items-center justify-between p-4 bg-teal-50 rounded-2xl border border-teal-200 mb-6">
+                <span class="font-bold text-teal-900">Підсумок за раунд:</span>
+                <span id="finalRoundPoints" class="text-2xl font-extrabold text-teal-700">+5</span>
+            </div>
+
+            <button onclick="confirmRoundResults()" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold text-lg shadow-lg transition-all">
+                Продовжити гру
+            </button>
+        </section>
+
+        <!-- ЕКРАН 5: ПЕРЕМОГА -->
+        <section id="victoryScreen" class="hidden medical-card rounded-3xl p-6 sm:p-10 text-center border border-white">
+            <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-amber-100 text-amber-500 flex items-center justify-center shadow-inner">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-11 h-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                    <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                    <path d="M4 22h16"></path>
+                    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                    <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                </svg>
+            </div>
+            <span class="text-xs font-bold uppercase tracking-widest text-teal-600">Консиліум завершено!</span>
+            <h2 id="winnerTeamName" class="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-1 mb-2">Команда переможців</h2>
+            <p class="text-slate-500 mb-6">Найкращі знавці медичної термінології!</p>
+
+            <div id="finalStandingsList" class="max-w-md mx-auto bg-slate-50 rounded-2xl p-4 mb-7 border border-slate-200 space-y-2">
+                <!-- Фінальна таблиця -->
+            </div>
+
+            <button onclick="resetToSetup()" class="w-full max-w-xs mx-auto py-4 px-6 rounded-2xl bg-gradient-to-r from-teal-600 to-cyan-600 text-white font-bold text-lg shadow-lg hover:opacity-95 transition">
+                Нова гра
+            </button>
+        </section>
+
+    </main>
+
+    <!-- Футер -->
+    <footer class="w-full max-w-2xl mx-auto text-center text-xs text-slate-400 py-2">
+        Словник містить 800 медичних термінів 3-х рівнів складності (30% / 40% / 30%)
+    </footer>
+
+    <!-- МОДАЛЬНЕ ВІКНО: ПРАВИЛА ГРИ -->
+    <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl animate-card-pop">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                    📋 Правила «Медичного Alias»
+                </h3>
+                <button onclick="hideRulesModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-600 leading-relaxed">
+                <p><strong>Мета гри:</strong> Пояснити своїй команді якомога більше медичних термінів за обмежений час, щоб першими набрати задану кількість балів.</p>
+                <ul class="list-disc pl-5 space-y-1.5">
+                    <li><strong>Заборонено:</strong> Використовувати спільнокореневі слова (наприклад, для слова <em>«Кардіограма»</em> не можна казати <em>«кардіолог»</em>), перекладати термін на латину чи англійську або називати перші літери.</li>
+                    <li><strong>Дозволено:</strong> Описувати симптоми, локалізацію в організмі, принцип дії приладу, асоціації або клінічні випадки.</li>
+                    <li><strong>Останнє слово:</strong> Коли час раунду спливає, поточне слово на екрані стає спільним — його можуть відгадати <em>всі</em> команди!</li>
+                    <li><strong>Рівні складності:</strong> Обирайте від базової анатомії до вузькопрофільних епонімів та біохімії.</li>
+                </ul>
+            </div>
+            <button onclick="hideRulesModal()" class="mt-6 w-full py-3 rounded-xl bg-teal-600 text-white font-bold hover:bg-teal-700 transition">
+                Зрозуміло!
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО: ПІДТВЕРДЖЕННЯ ВИХОДУ -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center animate-card-pop">
+            <h3 class="text-lg font-extrabold text-slate-900 mb-2">Завершити поточну гру?</h3>
+            <p class="text-sm text-slate-500 mb-6">Поточний прогрес команд буде втрачено.</p>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="closeConfirmModal()" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">
+                    Скасувати
+                </button>
+                <button onclick="resetToSetup()" class="py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+                    Вийти
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО: ВИБІР КОМАНДИ ДЛЯ ОСТАННЬОГО СЛОВА -->
+    <div id="lastWordModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl text-center animate-card-pop">
+            <span class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold mb-2">⏰ Час вийшов!</span>
+            <h3 class="text-xl font-extrabold text-slate-900 mb-1">Хто вгадав останнє слово?</h3>
+            <p id="lastWordModalTerm" class="text-lg font-bold text-teal-600 mb-4">«Термін»</p>
+            <div id="lastWordTeamsButtons" class="space-y-2 mb-4">
+                <!-- Кнопки команд -->
+            </div>
+            <button onclick="resolveLastWord(null)" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-sm">
+                Ніхто не вгадав
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * БАЗА МЕДИЧНИХ СЛІВ РІЗНОЇ СКЛАДНОСТІ (800 СЛІВ)
+         * Розподіл:
+         * - basic: 240 слів (30%)
+         * - clinical: 320 слів (40%)
+         * - expert: 240 слів (30%)
+         */
+        const MEDICAL_DICTIONARY = [
+            // ================= БАЗОВИЙ РІВЕНЬ (240 слів — 30%) =================
+            { word: "Стетоскоп", level: "basic", category: "Інструменти", hint: "Прилад для аускультації серця та легень" },
+            { word: "Скальпель", level: "basic", category: "Хірургія", hint: "Гострий хірургічний ніж" },
+            { word: "Термометр", level: "basic", category: "Діагностика", hint: "Вимірює температуру тіла" },
+            { word: "Рентген", level: "basic", category: "Діагностика", hint: "Знімок кісток за допомогою випромінювання" },
+            { word: "Пульс", level: "basic", category: "Фізіологія", hint: "Коливання стінок артерій від скорочень серця" },
+            { word: "Ангіна", level: "basic", category: "Хвороби", hint: "Гостре запалення піднебінних мигдаликів" },
+            { word: "Перелом", level: "basic", category: "Травматологія", hint: "Порушення цілісності кістки" },
+            { word: "Рецепт", level: "basic", category: "Фармакологія", hint: "Письмове звернення лікаря до фармацевта" },
+            { word: "Вакцина", level: "basic", category: "Імунологія", hint: "Препарат для формування активного імунітету" },
+            { word: "Шприц", level: "basic", category: "Інструменти", hint: "Інструмент для ін'єкцій та пункцій" },
+            { word: "Алергія", level: "basic", category: "Імунологія", hint: "Надмірна реакція імунної системи на подразник" },
+            { word: "Гіпс", level: "basic", category: "Травматологія", hint: "Тверда фіксуюча пов'язка при травмах кісток" },
+            { word: "Наркоз", level: "basic", category: "Анестезіологія", hint: "Штучно викликаний глибокий сон із втратою чутливості" },
+            { word: "Діагноз", level: "basic", category: "Загальне", hint: "Висновок лікаря про сутність хвороби" },
+            { word: "Імунітет", level: "basic", category: "Імунологія", hint: "Захисна система організму від інфекцій" },
+            { word: "Аптека", level: "basic", category: "Загальне", hint: "Заклад, де виготовляють та відпускають ліки" },
+            { word: "Кашель", level: "basic", category: "Симптоми", hint: "Захисний рефлекс очищення дихальних шляхів" },
+            { word: "Мігрень", level: "basic", category: "Неврологія", hint: "Сильний нападоподібний головний біль, зазвичай однобічний" },
+            { word: "Опік", level: "basic", category: "Травматологія", hint: "Ушкодження тканин дією високої температури або хімікатів" },
+            { word: "Бинт", level: "basic", category: "Перев'язка", hint: "Смужка тканини для фіксації пов'язок" },
+            { word: "Джгут", level: "basic", category: "Невідкладна допомога", hint: "Засіб для тимчасової зупинки артеріальної кровотечі" },
+            { word: "Печінка", level: "basic", category: "Анатомія", hint: "Найбільша залоза організму, очищає кров" },
+            { word: "Хребет", level: "basic", category: "Анатомія", hint: "Основна вісь скелета людини" },
+            { word: "Суглоб", level: "basic", category: "Анатомія", hint: "Рухоме з'єднання кісток скелета" },
+            { word: "Вітаміни", level: "basic", category: "Біохімія", hint: "Низькомолекулярні органічні сполуки, необхідні для обміну речовин" },
+            { word: "Антибіотик", level: "basic", category: "Фармакологія", hint: "Препарат, що пригнічує ріст бактерій" },
+            { word: "Симптом", level: "basic", category: "Загальне", hint: "Окрема ознака захворювання" },
+            { word: "Карантин", level: "basic", category: "Епідеміологія", hint: "Ізоляція для запобігання поширенню інфекції" },
+            { word: "Донор", level: "basic", category: "Гематологія", hint: "Людина, яка добровільно здає кров або органи" },
+            { word: "Аналіз", level: "basic", category: "Діагностика", hint: "Лабораторне дослідження біоматеріалу" },
+            { word: "Шлунок", level: "basic", category: "Анатомія", hint: "Порожнистий орган травлення з соляною кислотою" },
+            { word: "Нирки", level: "basic", category: "Анатомія", hint: "Парний орган сечовидільної системи" },
+            { word: "Сітківка", level: "basic", category: "Офтальмологія", hint: "Внутрішня світлочутлива оболонка ока" },
+            { word: "Барабанна перетинка", level: "basic", category: "Отоларингологія", hint: "Мембрана, що розділяє зовнішнє і середнє вухо" },
+            { word: "Карієс", level: "basic", category: "Стоматологія", hint: "Руйнування твердих тканин зуба" },
+            { word: "Грип", level: "basic", category: "Інфекції", hint: "Гостре вірусне захворювання дихальних шляхів" },
+            { word: "Пневмонія", level: "basic", category: "Пульмонологія", hint: "Запалення легеневої тканини" },
+            { word: "Гастрит", level: "basic", category: "Гастроентерологія", hint: "Запалення слизової оболонки шлунка" },
+            { word: "Тонометр", level: "basic", category: "Інструменти", hint: "Прилад для вимірювання артеріального тиску" },
+            { word: "Ін'єкція", level: "basic", category: "Маніпуляції", hint: "Введення розчину в організм за допомогою шприца" },
+            { word: "Масаж", level: "basic", category: "Реабілітація", hint: "Механічний вплив руками на поверхню тіла" },
+            { word: "Гематома", level: "basic", category: "Травматологія", hint: "Обмежене скупчення крові в тканинах (синець)" },
+            { word: "Апендицит", level: "basic", category: "Хірургія", hint: "Запалення червоподібного відростка сліпої кишки" },
+            { word: "Реанімація", level: "basic", category: "Невідкладна допомога", hint: "Відновлення життєво важливих функцій організму" },
+            { word: "Спирт", level: "basic", category: "Антисептика", hint: "Популярний антисептик для обробки шкіри" },
+            { word: "Лейкоцити", level: "basic", category: "Гематологія", hint: "Білі кров'яні тільця, що захищають від інфекцій" },
+            { word: "Еритроцити", level: "basic", category: "Гематологія", hint: "Червоні кров'яні тільця, що переносять кисень" },
+            { word: "Тромбоцити", level: "basic", category: "Гематологія", hint: "Клітини крові, що відповідають за її згортання" },
+            { word: "Аорта", level: "basic", category: "Анатомія", hint: "Найбільша артерія в організмі людини" },
+            { word: "Капіляр", level: "basic", category: "Анатомія", hint: "Найтонша кровоносна судина" },
+            { word: "Зіниця", level: "basic", category: "Офтальмологія", hint: "Отвір у райдужці ока, що регулює потік світла" },
+            { word: "Сухожилля", level: "basic", category: "Анатомія", hint: "Щільна сполучна тканина, що кріпить м'яз до кістки" },
+            { word: "Щеплення", level: "basic", category: "Профілактика", hint: "Введення антигенного матеріалу для захисту від хвороб" },
+            { word: "Струс мозку", level: "basic", category: "Неврологія", hint: "Легка форма черепно-мозкової травми" },
+            { word: "Печія", level: "basic", category: "Симптоми", hint: "Відчуття печіння за грудиною через закид кислоти" },
+            { word: "Бронхіт", level: "basic", category: "Пульмонологія", hint: "Запалення слизової оболонки бронхів" },
+            { word: "Синяк", level: "basic", category: "Травматологія", hint: "Підшкірний крововилив від удару" },
+            { word: "Пульсоксиметр", level: "basic", category: "Інструменти", hint: "Прилад на палець для вимірювання сатурації кисню" },
+            { word: "Крапельниця", level: "basic", category: "Маніпуляції", hint: "Система для тривалого внутрішньовенного введення розчинів" },
+            { word: "Пінцет", level: "basic", category: "Інструменти", hint: "Інструмент для утримання дрібних тканин або предметів" },
+            { word: "Анестезія", level: "basic", category: "Анестезіологія", hint: "Знеболення під час медичних втручань" },
+            { word: "Флюорографія", level: "basic", category: "Діагностика", hint: "Профілактичне рентгенівське обстеження органів грудної клітки" },
+            { word: "УЗД", level: "basic", category: "Діагностика", hint: "Дослідження органів за допомогою ультразвукових хвиль" },
+            { word: "Ампутація", level: "basic", category: "Хірургія", hint: "Хірургічне видалення периферичної частини органа або кінцівки" },
+            { word: "Реабілітація", level: "basic", category: "Відновлення", hint: "Комплекс заходів для відновлення здоров'я після хвороби" },
+            { word: "Антисептик", level: "basic", category: "Антисептика", hint: "Засіб для знищення мікроорганізмів на шкірі та ранах" },
+            { word: "Лейкопластир", level: "basic", category: "Перев'язка", hint: "Клейка стрічка для фіксації пов'язок або захисту подряпин" },
+            { word: "Гемоглобін", level: "basic", category: "Біохімія", hint: "Залізовмісний білок крові, що транспортує кисень" },
+            { word: "Скелет", level: "basic", category: "Анатомія", hint: "Сукупність усіх кісток організму людини" },
+            { word: "Дієта", level: "basic", category: "Терапія", hint: "Лікувальний режим харчування" },
+            { word: "Нежить", level: "basic", category: "Симптоми", hint: "Запалення слизової оболонки носа (риніт)" },
+            { word: "Отит", level: "basic", category: "Отоларингологія", hint: "Запалення вуха" },
+            { word: "Кон'юнктивіт", level: "basic", category: "Офтальмологія", hint: "Запалення слизової оболонки ока" },
+            { word: "Вивих", level: "basic", category: "Травматологія", hint: "Зміщення суглобових поверхонь кісток" },
+            { word: "Кардіограма", level: "basic", category: "Кардіологія", hint: "Графічний запис електричної активності серця" },
+            { word: "Череп", level: "basic", category: "Анатомія", hint: "Кістковий каркас голови, що захищає головний мозок" },
+            { word: "Ребро", level: "basic", category: "Анатомія", hint: "Дугоподібна плоска кістка грудної клітки" },
+            { word: "Ключиця", level: "basic", category: "Анатомія", hint: "S-подібна кістка плечового поясу" },
+            { word: "Лопатка", level: "basic", category: "Анатомія", hint: "Плоска трикутна кістка на спині" },
+            { word: "Таз", level: "basic", category: "Анатомія", hint: "Кісткове кільце в основі хребта" },
+            { word: "Коліно", level: "basic", category: "Анатомія", hint: "Найбільший суглоб нижньої кінцівки" },
+            { word: "Лікоть", level: "basic", category: "Анатомія", hint: "Суглоб, що з'єднує плече та передпліччя" },
+            { word: "Зап'ястя", level: "basic", category: "Анатомія", hint: "Відділ верхньої кінцівки між передпліччям та кистю" },
+            { word: "Гомілка", level: "basic", category: "Анатомія", hint: "Частина ноги від коліна до стопи" },
+            { word: "Стегно", level: "basic", category: "Анатомія", hint: "Найдовша трубчаста кістка в організмі людини" },
+            { word: "Грудина", level: "basic", category: "Анатомія", hint: "Плоска кістка в центрі передньої стінки грудної клітки" },
+            { word: "Діафрагма", level: "basic", category: "Анатомія", hint: "Головний дихальний м'яз, що розділяє грудну і черевну порожнини" },
+            { word: "Стравохід", level: "basic", category: "Анатомія", hint: "М'язова трубка, якою їжа потрапляє з глотки в шлунок" },
+            { word: "Кишечник", level: "basic", category: "Анатомія", hint: "Найдовша частина травного тракту" },
+            { word: "Жовчний міхур", level: "basic", category: "Анатомія", hint: "Резервуар для накопичення жовчі під печінкою" },
+            { word: "Підшлункова залоза", level: "basic", category: "Анатомія", hint: "Орган, що виробляє інсулін та травні ферменти" },
+            { word: "Селезінка", level: "basic", category: "Анатомія", hint: "Лівобічний орган імунної системи та депо крові" },
+            { word: "Сечовий міхур", level: "basic", category: "Анатомія", hint: "Порожнистий м'язовий орган для накопичення сечі" },
+            { word: "Трахея", level: "basic", category: "Анатомія", hint: "Дихальне горло, що з'єднує гортань із бронхами" },
+            { word: "Гортань", level: "basic", category: "Анатомія", hint: "Орган дихальної системи, де розташовані голосові зв'язки" },
+            { word: "Глотка", level: "basic", category: "Анатомія", hint: "Лійкоподібний канал, що поєднує ротову порожнину зі стравоходом" },
+            { word: "Мигдалики", level: "basic", category: "Анатомія", hint: "Скупчення лімфоїдної тканини в глотці (гланди)" },
+            { word: "Рогівка", level: "basic", category: "Офтальмологія", hint: "Прозора передня частина зовнішньої оболонки ока" },
+            { word: "Кришталик", level: "basic", category: "Офтальмологія", hint: "Природна біологічна лінза всередині ока" },
+            { word: "Райдужка", level: "basic", category: "Офтальмологія", hint: "Кольорова оболонка ока навколо зіниці" },
+            { word: "Склера", level: "basic", category: "Офтальмологія", hint: "Біла щільна зовнішня оболонка очного яблука" },
+            { word: "Емаль", level: "basic", category: "Стоматологія", hint: "Найтвердіша тканина організму, що вкриває коронку зуба" },
+            { word: "Ясна", level: "basic", category: "Стоматологія", hint: "Слизова оболонка, що вкриває альвеолярні відростки щелеп" },
+            { word: "Прикус", level: "basic", category: "Стоматологія", hint: "Співвідношення зубних рядів при повному змиканні щелеп" },
+            { word: "Пломба", level: "basic", category: "Стоматологія", hint: "Матеріал для заповнення порожнини в зубі після лікування карієсу" },
+            { word: "Брекети", level: "basic", category: "Стоматологія", hint: "Ортодонтична конструкція для вирівнювання зубів" },
+            { word: "Стоматит", level: "basic", category: "Стоматологія", hint: "Запалення слизової оболонки ротової порожнини" },
+            { word: "Гінгівіт", level: "basic", category: "Стоматологія", hint: "Запалення ясен без порушення цілісності зубоясенного прикріплення" },
+            { word: "Пульпіт", level: "basic", category: "Стоматологія", hint: "Запалення судинно-нервового пучка зуба" },
+            { word: "Виразка", level: "basic", category: "Гастроентерологія", hint: "Глибокий дефект слизової оболонки шлунка або кишки" },
+            { word: "Коліт", level: "basic", category: "Гастроентерологія", hint: "Запалення слизової оболонки товстої кишки" },
+            { word: "Діарея", level: "basic", category: "Симптоми", hint: "Часте рідке випорожнення (пронос)" },
+            { word: "Закреп", level: "basic", category: "Симптоми", hint: "Утруднене або затримане випорожнення кишечника" },
+            { word: "Нудота", level: "basic", category: "Симптоми", hint: "Тяжке відчуття в надчеревній ділянці, що часто передує блюванню" },
+            { word: "Блювання", level: "basic", category: "Симптоми", hint: "Рефлекторне виверження вмісту шлунка через рот" },
+            { word: "Запаморочення", level: "basic", category: "Симптоми", hint: "Відчуття уявного обертання власного тіла або навколишніх предметів" },
+            { word: "Непритомність", level: "basic", category: "Неврологія", hint: "Раптова короткочасна втрата свідомості через відтік крові від мозку" },
+            { word: "Судоми", level: "basic", category: "Неврологія", hint: "Мимовільні болісні скорочення м'язів" },
+            { word: "Безсоння", level: "basic", category: "Неврологія", hint: "Розлад сну, що характеризується неможливістю заснути або частими пробудженнями" },
+            { word: "Депресія", level: "basic", category: "Психіатрія", hint: "Психічний розлад зі стійким пригніченим настроєм та втратою інтересу" },
+            { word: "Стрес", level: "basic", category: "Фізіологія", hint: "Неспецифічна реакція організму на сильний зовнішній подразник" },
+            { word: "Фобія", level: "basic", category: "Психіатрія", hint: "Ірраціональний неконтрольований страх перед певним об'єктом чи ситуацією" },
+            { word: "Амнезія", level: "basic", category: "Неврологія", hint: "Повна або часткова втрата пам'яті" },
+            { word: "Гіпноз", level: "basic", category: "Психотерапія", hint: "Тимчасовий стан свідомості, пов'язаний із підвищеною навіюваністю" },
+            { word: "Варикоз", level: "basic", category: "Судинна хірургія", hint: "Патологічне розширення та звивистість поверхневих вен нижніх кінцівок" },
+            { word: "Геморой", level: "basic", category: "Проктологія", hint: "Варикозне розширення вен прямої кишки" },
+            { word: "Грижа", level: "basic", category: "Хірургія", hint: "Випинання внутрішніх органів через слабкі місця черевної стінки" },
+            { word: "Шов", level: "basic", category: "Хірургія", hint: "Спосіб з'єднання країв рани хірургічною ниткою" },
+            { word: "Шрам", level: "basic", category: "Дерматологія", hint: "Рубець зі сполучної тканини на місці загоєної рани" },
+            { word: "Мозоль", level: "basic", category: "Дерматологія", hint: "Потовщення рогового шару шкіри від тривалого тертя" },
+            { word: "Бородавка", level: "basic", category: "Дерматологія", hint: "Доброякісне вірусне новоутворення на шкірі" },
+            { word: "Родимка", level: "basic", category: "Дерматологія", hint: "Пігментне утворення на шкірі (невус)" },
+            { word: "Акне", level: "basic", category: "Дерматологія", hint: "Запалення сальних залоз та волосяних фолікулів (вугрі)" },
+            { word: "Кропив'янка", level: "basic", category: "Алергологія", hint: "Шкірний висип у вигляді пухирів, схожих на опік кропивою" },
+            { word: "Короста", level: "basic", category: "Дерматологія", hint: "Заразне паразитарне захворювання шкіри, що викликається кліщем" },
+            { word: "Вітрянка", level: "basic", category: "Інфекції", hint: "Гостра вірусна інфекція з характерним пухирцевим висипом (вітряна віспа)" },
+            { word: "Кір", level: "basic", category: "Інфекції", hint: "Високозаразна вірусна хвороба з високою температурою та плямистим висипом" },
+            { word: "Краснуха", level: "basic", category: "Інфекції", hint: "Вірусна інфекція, особливо небезпечна для вагітних через ризик вад плода" },
+            { word: "Свинка", level: "basic", category: "Інфекції", hint: "Епідемічний паротит — вірусне запалення привушних слинних залоз" },
+            { word: "Скарлатина", level: "basic", category: "Інфекції", hint: "Стрептококова інфекція з ангіною, дрібним висипом та «малиновим» язиком" },
+            { word: "Коклюш", level: "basic", category: "Інфекції", hint: "Бактеріальна інфекція з характерним нападоподібним спазматичним кашлем" },
+            { word: "Дифтерія", level: "basic", category: "Інфекції", hint: "Небезпечна інфекція з утворенням щільних сірих плівок у ротоглотці" },
+            { word: "Правець", level: "basic", category: "Інфекції", hint: "Важка інфекція, що потрапляє через рани та викликає генералізовані судоми" },
+            { word: "Сказ", level: "basic", category: "Інфекції", hint: "Смертельне вірусне захворювання, що передається при укусі хворих тварин" },
+            { word: "Гепатит", level: "basic", category: "Гепатологія", hint: "Запальне захворювання печінки різної природи" },
+            { word: "Туберкульоз", level: "basic", category: "Фтизіатрія", hint: "Інфекційне захворювання, що викликається паличкою Коха" },
+            { word: "Холера", level: "basic", category: "Інфекції", hint: "Особливо небезпечна кишкова інфекція зі стрімким зневодненням" },
+            { word: "Чума", level: "basic", category: "Інфекції", hint: "Особливо небезпечна природно-вогнищева інфекція («чорна смерть»)" },
+            { word: "Малярія", level: "basic", category: "Паразитологія", hint: "Трансмісивна хвороба, що передається через укуси комарів роду Anopheles" },
+            { word: "Сальмонельоз", level: "basic", category: "Інфекції", hint: "Гостра кишкова інфекція, часто пов'язана зі споживанням сирих яєць чи м'яса" },
+            { word: "Ботулізм", level: "basic", category: "Інфекції", hint: "Важке токсико-інфекційне отруєння, часто через домашні консерви" },
+            { word: "Дизентерія", level: "basic", category: "Інфекції", hint: "Гостре інфекційне ураження товстого кишечника (шигельоз)" },
+            { word: "Кліщ", level: "basic", category: "Паразитологія", hint: "Членистоноге, що може переносити енцефаліт та хворобу Лайма" },
+            { word: "Гельмінти", level: "basic", category: "Паразитологія", hint: "Паразитичні черви в організмі людини (глисти)" },
+            { word: "Таблетка", level: "basic", category: "Фармакологія", hint: "Тверда дозована лікарська форма, отримана пресуванням порошків" },
+            { word: "Капсула", level: "basic", category: "Фармакологія", hint: "Дозована лікарська форма в розчинній желатиновій оболонці" },
+            { word: "Мазь", level: "basic", category: "Фармакологія", hint: "М'яка лікарська форма для зовнішнього нанесення на шкіру" },
+            { word: "Сироп", level: "basic", category: "Фармакологія", hint: "Рідка солодка лікарська форма для прийому всередину" },
+            { word: "Спрей", level: "basic", category: "Фармакологія", hint: "Лікарський засіб для розпилення у горло або ніс" },
+            { word: "Ампула", level: "basic", category: "Фармакологія", hint: "Герметично запаяна скляна посудина для стерильних розчинів" },
+            { word: "Вітамін C", level: "basic", category: "Біохімія", hint: "Аскорбінова кислота, дефіцит якої викликає цингу" },
+            { word: "Вітамін D", level: "basic", category: "Біохімія", hint: "Кальциферол, синтезується в шкірі під дією сонця" },
+            { word: "Кальцій", level: "basic", category: "Біохімія", hint: "Макроелемент, необхідний для міцності кісток і зубів" },
+            { word: "Залізо", level: "basic", category: "Біохімія", hint: "Мікроелемент, що входить до складу гемоглобіну" },
+            { word: "Йод", level: "basic", category: "Ендокринологія", hint: "Елемент, необхідний для синтезу гормонів щитоподібної залози" },
+            { word: "Інсулін", level: "basic", category: "Ендокринологія", hint: "Гормон підшлункової залози, що знижує рівень цукру в крові" },
+            { word: "Адреналін", level: "basic", category: "Ендокринологія", hint: "Гормон стресу наднирників, що прискорює серцебиття" },
+            { word: "Тестостерон", level: "basic", category: "Ендокринологія", hint: "Основний чоловічий статевий гормон" },
+            { word: "Естроген", level: "basic", category: "Ендокринологія", hint: "Жіночий статевий гормон" },
+            { word: "Мелатонін", level: "basic", category: "Ендокринологія", hint: "Гормон епіфіза, що регулює цикли сну та неспання" },
+            { word: "Холестерин", level: "basic", category: "Біохімія", hint: "Жироподібна речовина, надлишок якої утворює бляшки в судинах" },
+            { word: "Глюкоза", level: "basic", category: "Біохімія", hint: "Основне джерело енергії для клітин організму" },
+            { word: "Метаболізм", level: "basic", category: "Фізіологія", hint: "Обмін речовин та енергії в живому організмі" },
+            { word: "Рефлекс", level: "basic", category: "Неврологія", hint: "Швидка автоматична реакція організму на подразнення" },
+            { word: "Нейрон", level: "basic", category: "Анатомія", hint: "Основна клітина нервової системи" },
+            { word: "Синапс", level: "basic", category: "Фізіологія", hint: "Місце контакту та передачі сигналу між двома нейронами" },
+            { word: "Спинний мозок", level: "basic", category: "Анатомія", hint: "Частина центральної нервової системи всередині хребетного каналу" },
+            { word: "Мозочок", level: "basic", category: "Анатомія", hint: "Відділ головного мозку, що відповідає за координацію рухів та рівновагу" },
+            { word: "Гіпофіз", level: "basic", category: "Ендокринологія", hint: "Головна ендокринна залоза біля основи головного мозку" },
+            { word: "Щитоподібна залоза", level: "basic", category: "Ендокринологія", hint: "Ендокринна залоза на шиї у формі метелика" },
+            { word: "Наднирники", level: "basic", category: "Ендокринологія", hint: "Парні ендокринні залози, розташовані над верхніми полюсами нирок" },
+            { word: "Слинні залози", level: "basic", category: "Анатомія", hint: "Залози, що виділяють секрет для зволоження їжі в роті" },
+            { word: "Потові залози", level: "basic", category: "Анатомія", hint: "Залози шкіри, що забезпечують терморегуляцію" },
+            { word: "Плазма", level: "basic", category: "Гематологія", hint: "Рідка частина крові без формених елементів" },
+            { word: "Лімфа", level: "basic", category: "Анатомія", hint: "Безбарвна рідина, що циркулює в лімфатичній системі" },
+            { word: "Група крові", level: "basic", category: "Гематологія", hint: "Імуногенетична ознака крові за системою AB0" },
+            { word: "Резус-фактор", level: "basic", category: "Гематологія", hint: "Специфічний білок на поверхні еритроцитів (+ або -)" },
+            { word: "Переливання крові", level: "basic", category: "Гематологія", hint: "Гемотрансфузія від донора реципієнту" },
+            { word: "Кровотеча", level: "basic", category: "Невідкладна допомога", hint: "Витікання крові з пошкоджених судин" },
+            { word: "Запалення", level: "basic", category: "Патофізіологія", hint: "Захисна реакція тканин на пошкодження (біль, почервоніння, набряк, жар)" },
+            { word: "Набряк", level: "basic", category: "Симптоми", hint: "Надмірне накопичення рідини в тканинах організму" },
+            { word: "Лихоманка", level: "basic", category: "Симптоми", hint: "Підвищення температури тіла вище норми" },
+            { word: "Озноб", level: "basic", category: "Симптоми", hint: "Відчуття холоду з дрібним тремтінням м'язів" },
+            { word: "Задишка", level: "basic", category: "Симптоми", hint: "Відчуття нестачі повітря та утрудненого дихання" },
+            { word: "Хрипи", level: "basic", category: "Симптоми", hint: "Додаткові дихальні шуми, які чути при вислуховуванні легень" },
+            { word: "Шпатель", level: "basic", category: "Інструменти", hint: "Плоска паличка для притискання язика при огляді горла" },
+            { word: "Грілка", level: "basic", category: "Догляд", hint: "Ємність для сухого зігрівання ділянки тіла" },
+            { word: "Клізма", level: "basic", category: "Маніпуляції", hint: "Процедура введення рідини в нижній відрізок товстої кишки" },
+            { word: "Катетер", level: "basic", category: "Інструменти", hint: "Тонка порожниста трубка для введення в судини або порожнини" },
+            { word: "Зонд", level: "basic", category: "Інструменти", hint: "Тонкий інструмент для дослідження порожнин або промивання шлунка" },
+            { word: "Ноші", level: "basic", category: "Невідкладна допомога", hint: "Пристосування для транспортування лежачих хворих" },
+            { word: "Костилі", level: "basic", category: "Реабілітація", hint: "Опори для пересування при травмах нижніх кінцівок" },
+            { word: "Інвалідний візок", level: "basic", category: "Реабілітація", hint: "Засіб пересування для людей, які не можуть ходити" },
+            { word: "Протез", level: "basic", category: "Ортопедія", hint: "Штучний замінник втраченого органа або кінцівки" },
+            { word: "Бахіли", level: "basic", category: "Гігієна", hint: "Захисні чохли на взуття в медичних закладах" },
+            { word: "Халат", level: "basic", category: "Гігієна", hint: "Традиційний робочий одяг лікаря" },
+            { word: "Маска", level: "basic", category: "Гігієна", hint: "Засіб індивідуального захисту дихальних шляхів" },
+            { word: "Рукавички", level: "basic", category: "Гігієна", hint: "Стерильний або оглядовий захист рук медика" },
+            { word: "Ординаторська", level: "basic", category: "Лікарня", hint: "Робочий кабінет лікарів у відділенні стаціонару" },
+            { word: "Палата", level: "basic", category: "Лікарня", hint: "Кімната в лікарні, де перебувають пацієнти" },
+            { word: "Реєстратура", level: "basic", category: "Лікарня", hint: "Підрозділ поліклініки для запису на прийом та зберігання карток" },
+            { word: "Швидка допомога", level: "basic", category: "Невідкладна допомога", hint: "Екстрена медична служба (номер 103)" },
+            { word: "Морг", level: "basic", category: "Патоморфологія", hint: "Спеціальне приміщення при лікарні для зберігання та розтину тіл" },
+            { word: "Пологовий будинок", level: "basic", category: "Акушерство", hint: "Спеціалізований заклад для надання допомоги при пологах" },
+            { word: "Вагітність", level: "basic", category: "Акушерство", hint: "Фізіологічний стан виношування плода в організмі жінки" },
+            { word: "Пологи", level: "basic", category: "Акушерство", hint: "Природний процес народження дитини" },
+            { word: "Пуповина", level: "basic", category: "Акушерство", hint: "Канатик із судинами, що з'єднує плід із плацентою" },
+            { word: "Плацента", level: "basic", category: "Акушерство", hint: "Тимчасовий орган, що забезпечує живлення та дихання плода" },
+            { word: "Кесарів розтин", level: "basic", category: "Акушерство", hint: "Операція розродження через розріз передньої черевної стінки та матки" },
+            { word: "Педіатр", level: "basic", category: "Спеціальності", hint: "Дитячий лікар" },
+            { word: "Окуліст", level: "basic", category: "Спеціальності", hint: "Лікар, який лікує захворювання очей (офтальмолог)" },
+            { word: "Лор", level: "basic", category: "Спеціальності", hint: "Лікар вуха, горла та носа (отоларинголог)" },
+            { word: "Дерматолог", level: "basic", category: "Спеціальності", hint: "Лікар, який спеціалізується на хворобах шкіри" },
+            { word: "Кардіолог", level: "basic", category: "Спеціальності", hint: "Лікар, який лікує серцево-судинну систему" },
+            { word: "Невролог", level: "basic", category: "Спеціальності", hint: "Лікар, який займається хворобами нервової системи" },
+            { word: "Хірург", level: "basic", category: "Спеціальності", hint: "Лікар, який лікує хвороби за допомогою операцій" },
+            { word: "Стоматолог", level: "basic", category: "Спеціальності", hint: "Лікар, який лікує зуби та порожнину рота" },
+            { word: "Психіатр", level: "basic", category: "Спеціальності", hint: "Лікар, який діагностує та лікує психічні розлади" },
+            { word: "Онколог", level: "basic", category: "Спеціальності", hint: "Лікар, який спеціалізується на діагностиці та лікуванні пухлин" },
+            { word: "Уролог", level: "basic", category: "Спеціальності", hint: "Лікар, який лікує захворювання сечостатевої системи" },
+            { word: "Гінеколог", level: "basic", category: "Спеціальності", hint: "Лікар, який займається жіночим репродуктивним здоров'ям" },
+            { word: "Травматолог", level: "basic", category: "Спеціальності", hint: "Лікар, який лікує переломи, вивихи та забої" },
+            { word: "Терапевт", level: "basic", category: "Спеціальності", hint: "Лікар загальної практики для дорослих пацієнтів" },
+            { word: "Анестезіолог", level: "basic", category: "Спеціальності", hint: "Лікар, який забезпечує знеболення під час операції" },
+            { word: "Медсестра", level: "basic", category: "Персонал", hint: "Фахівець із середньою медичною освітою, помічник лікаря" },
+            { word: "Санітар", level: "basic", category: "Персонал", hint: "Молодший медичний працівник, який підтримує чистоту та доглядає за хворими" },
+            { word: "Інтерн", level: "basic", category: "Освіта", hint: "Випускник медичного вишу, який проходить післядипломну практику" },
+            { word: "Клятва Гіппократа", level: "basic", category: "Етика", hint: "Урочиста присяга лікаря дотримуватися етичних принципів медицини" },
+            { word: "Консиліум", level: "basic", category: "Організація", hint: "Нарада кількох лікарів для встановлення складного діагнозу" },
+            { word: "Диспансеризація", level: "basic", category: "Профілактика", hint: "Плановий профілактичний медичний огляд населення" },
+            { word: "Інгаляція", level: "basic", category: "Терапія", hint: "Вдихання лікарських речовин із лікувальною метою" },
+            { word: "Фізіотерапія", level: "basic", category: "Реабілітація", hint: "Лікування за допомогою природних та фізичних факторів (струм, магніт, тепло)" },
+            { word: "Компрес", level: "basic", category: "Догляд", hint: "Лікувальна багатошарова пов'язка (зігріваюча або охолоджуюча)" },
+
+            // ================= КЛІНІЧНИЙ РІВЕНЬ (320 слів — 40%) =================
+            { word: "Дефібрилятор", level: "clinical", category: "Кардіологія", hint: "Прилад для електроімпульсної терапії аритмій" },
+            { word: "Анамнез", level: "clinical", category: "Пропедевтика", hint: "Сукупність відомостей про розвиток хвороби та життя пацієнта" },
+            { word: "Тахікардія", level: "clinical", category: "Кардіологія", hint: "Збільшення частоти серцевих скорочень понад 90-100 уд/хв" },
+            { word: "Інсульт", level: "clinical", category: "Неврологія", hint: "Гостре порушення мозкового кровообігу" },
+            { word: "Ішемія", level: "clinical", category: "Патофізіологія", hint: "Місцеве недокрів'я внаслідок звуження або закупорки артерії" },
+            { word: "Анафілаксія", level: "clinical", category: "Алергологія", hint: "Важка, загрозлива для життя алергічна реакція негайного типу" },
+            { word: "Тромбоз", level: "clinical", category: "Судинна хірургія", hint: "Прижиттєве формування згустків крові всередині судин" },
+            { word: "Лапароскопія", level: "clinical", category: "Хірургія", hint: "Малоінвазивна операція через невеликі проколи черевної стінки" },
+            { word: "Біопсія", level: "clinical", category: "Онкологія", hint: "Прижиттєвий забір клітин або тканин для гістології" },
+            { word: "Анемія", level: "clinical", category: "Гематологія", hint: "Зниження рівня гемоглобіну та еритроцитів у крові" },
+            { word: "Гіпертонія", level: "clinical", category: "Кардіологія", hint: "Стійке підвищення артеріального тиску" },
+            { word: "Ендоскопія", level: "clinical", category: "Діагностика", hint: "Огляд порожнистих органів за допомогою оптичного зонда" },
+            { word: "Сепсис", level: "clinical", category: "Інфекції", hint: "Системна запальна відповідь організму на інфекцію в крові" },
+            { word: "Інфаркт міокарда", level: "clinical", category: "Кардіологія", hint: "Некроз ділянки серцевого м'яза через припинення кровотоку" },
+            { word: "Епілепсія", level: "clinical", category: "Неврологія", hint: "Хронічне захворювання мозку з повторними судомними нападами" },
+            { word: "Глаукома", level: "clinical", category: "Офтальмологія", hint: "Підвищення внутрішньоочного тиску з ураженням зорового нерва" },
+            { word: "Астма", level: "clinical", category: "Пульмонологія", hint: "Хронічне запалення дихальних шляхів із нападами ядухи" },
+            { word: "Цироз", level: "clinical", category: "Гепатологія", hint: "Заміщення паренхіми печінки фіброзною сполучною тканиною" },
+            { word: "Метастаз", level: "clinical", category: "Онкологія", hint: "Вторинне вогнище пухлинного росту у віддаленому органі" },
+            { word: "Аускультація", level: "clinical", category: "Пропедевтика", hint: "Метод вислуховування звукових явищ в організмі" },
+            { word: "Пальпація", level: "clinical", category: "Пропедевтика", hint: "Метод обстеження хворого шляхом обмацування" },
+            { word: "Перкусія", level: "clinical", category: "Пропедевтика", hint: "Вистукування ділянок тіла для оцінки звуку під ними" },
+            { word: "Пневмоторакс", level: "clinical", category: "Торакальна хірургія", hint: "Скупчення повітря або газів у плевральній порожнині" },
+            { word: "Перитоніт", level: "clinical", category: "Хірургія", hint: "Запалення очеревини, що супроводжується «дошкоподібним» животом" },
+            { word: "Менінгіт", level: "clinical", category: "Неврологія", hint: "Запалення оболонок головного та спинного мозку" },
+            { word: "Діабет", level: "clinical", category: "Ендокринологія", hint: "Порушення обміну глюкози через дефіцит або резистентність до інсуліну" },
+            { word: "Катаракта", level: "clinical", category: "Офтальмологія", hint: "Помутніння кришталика ока" },
+            { word: "Остеопороз", level: "clinical", category: "Ревматологія", hint: "Зниження щільності кісткової тканини та підвищена ламкість" },
+            { word: "Панкреатит", level: "clinical", category: "Гастроентерологія", hint: "Запалення підшлункової залози" },
+            { word: "Холецистит", level: "clinical", category: "Хірургія", hint: "Запалення стінки жовчного міхура" },
+            { word: "Гемофілія", level: "clinical", category: "Гематологія", hint: "Спадкове порушення згортання крові" },
+            { word: "Стенокардія", level: "clinical", category: "Кардіологія", hint: "Біль за грудиною при фізичному навантаженні (грудна жаба)" },
+            { word: "Аритмія", level: "clinical", category: "Кардіологія", hint: "Порушення частоти, ритмічності та послідовності скорочень серця" },
+            { word: "Емболія", level: "clinical", category: "Судинна хірургія", hint: "Закупорка судини частинкою, принесеною током крові" },
+            { word: "Гіпоксія", level: "clinical", category: "Патофізіологія", hint: "Кисневе голодування тканин організму" },
+            { word: "Антикоагулянт", level: "clinical", category: "Фармакологія", hint: "Речовина, що перешкоджає згортанню крові" },
+            { word: "Спірометрія", level: "clinical", category: "Пульмонологія", hint: "Дослідження функції зовнішнього дихання та об'єму легень" },
+            { word: "Інтубація", level: "clinical", category: "Анестезіологія", hint: "Введення спеціальної трубки в трахею для ШВЛ" },
+            { word: "Плацебо", level: "clinical", category: "Клінічні дослідження", hint: "Речовина без лікувальних властивостей, що діє через навіювання" },
+            { word: "Рецидив", level: "clinical", category: "Загальне", hint: "Повернення проявів хвороби після уявного одужання" },
+            { word: "Ремісія", level: "clinical", category: "Загальне", hint: "Період послаблення або зникнення симптомів хронічної хвороби" },
+            { word: "Асцит", level: "clinical", category: "Гастроентерологія", hint: "Скупчення вільної рідини в черевній порожнині" },
+            { word: "Набряк Квінке", level: "clinical", category: "Алергологія", hint: "Гострий локальний ангіоневротичний набряк шкіри та слизових" },
+            { word: "Гіпоглікемія", level: "clinical", category: "Ендокринологія", hint: "Критичне зниження рівня глюкози в крові" },
+            { word: "Трахеостомія", level: "clinical", category: "Хірургія", hint: "Хірургічне утворення отвору в трахеї для дихання" },
+            { word: "Брадикардія", level: "clinical", category: "Кардіологія", hint: "Зниження частоти серцевих скорочень менше 60 уд/хв" },
+            { word: "Гіпертермія", level: "clinical", category: "Патофізіологія", hint: "Надмірне підвищення температури тіла" },
+            { word: "Ціаноз", level: "clinical", category: "Симптоми", hint: "Синюшне забарвлення шкіри та слизових через нестачу кисню" },
+            { word: "Жовтяниця", level: "clinical", category: "Гепатологія", hint: "Пожовтіння шкіри та склер внаслідок накопичення білірубіну" },
+            { word: "Гематурія", level: "clinical", category: "Урологія", hint: "Наявність крові в сечі" },
+            { word: "Диспное", level: "clinical", category: "Пульмонологія", hint: "Задишка, порушення частоти та глибини дихання" },
+            { word: "Асфіксія", level: "clinical", category: "Невідкладна допомога", hint: "Задуха, критичний стан через припинення доступу кисню" },
+            { word: "Колапс", level: "clinical", category: "Кардіологія", hint: "Гостра судинна недостатність із різким падінням тиску" },
+            { word: "Шок", level: "clinical", category: "Реаніматологія", hint: "Критичний стан із порушенням перфузії тканин" },
+            { word: "Гемодіаліз", level: "clinical", category: "Нефрологія", hint: "Позаниркове очищення крові («штучна нирка»)" },
+            { word: "Трансплантація", level: "clinical", category: "Хірургія", hint: "Пересадка органа або тканини" },
+            { word: "Резекція", level: "clinical", category: "Хірургія", hint: "Хірургічне видалення частини ураженого органа" },
+            { word: "Дренаж", level: "clinical", category: "Хірургія", hint: "Виведення рідини або гною з рани чи порожнини" },
+            { word: "Асептика", level: "clinical", category: "Хірургія", hint: "Комплекс заходів для запобігання потраплянню інфекції в рану" },
+            { word: "Стерилізація", level: "clinical", category: "Мікробіологія", hint: "Повне знищення всіх мікроорганізмів та їхніх спор" },
+            { word: "Колоноскопія", level: "clinical", category: "Гастроентерологія", hint: "Ендоскопічне дослідження товстого кишечника" },
+            { word: "Гастроскопія", level: "clinical", category: "Гастроентерологія", hint: "Огляд слизової стравоходу, шлунка та дванадцятипалої кишки" },
+            { word: "Бронхоскопія", level: "clinical", category: "Пульмонологія", hint: "Ендоскопічний огляд трахеї та бронхів" },
+            { word: "Мамографія", level: "clinical", category: "Онкологія", hint: "Рентгенологічне дослідження молочних залоз" },
+            { word: "Ангіографія", level: "clinical", category: "Судинна хірургія", hint: "Контрастне рентгенологічне дослідження кровоносних судин" },
+            { word: "Пункція", level: "clinical", category: "Маніпуляції", hint: "Прокол стінки порожнини або органа з діагностичною чи лікувальною метою" },
+            { word: "Гіпотиреоз", level: "clinical", category: "Ендокринологія", hint: "Зниження функції щитоподібної залози" },
+            { word: "Тиреотоксикоз", level: "clinical", category: "Ендокринологія", hint: "Надлишок гормонів щитоподібної залози в організмі" },
+            { word: "Пієлонефрит", level: "clinical", category: "Нефрологія", hint: "Інфекційно-запальне захворювання нирок" },
+            { word: "Цистит", level: "clinical", category: "Урологія", hint: "Запалення слизової оболонки сечового міхура" },
+            { word: "Псоріаз", level: "clinical", category: "Дерматологія", hint: "Хронічне неінфекційне захворювання шкіри з червоними бляшками" },
+            { word: "Екзема", level: "clinical", category: "Дерматологія", hint: "Запальне захворювання шкіри з висипом, свербежем та мокнуттям" },
+            { word: "Подагра", level: "clinical", category: "Ревматологія", hint: "Відкладення кристалів сечової кислоти в суглобах" },
+            { word: "Артроз", level: "clinical", category: "Ортопедія", hint: "Дегенеративно-дистрофічне руйнування суглобового хряща" },
+            { word: "Міокардит", level: "clinical", category: "Кардіологія", hint: "Запальне ураження серцевого м'яза" },
+            { word: "Ендокардит", level: "clinical", category: "Кардіологія", hint: "Запалення внутрішньої оболонки серця та клапанів" },
+            { word: "Перикардит", level: "clinical", category: "Кардіологія", hint: "Запалення зовнішньої серозної оболонки серця" },
+            { word: "Кардіоміопатія", level: "clinical", category: "Кардіологія", hint: "Первинне структурне або функціональне ураження міокарда" },
+            { word: "Атеросклероз", level: "clinical", category: "Кардіологія", hint: "Хронічне ураження артерій із відкладенням ліпідів у стінці" },
+            { word: "Аневризма", level: "clinical", category: "Судинна хірургія", hint: "Патологічне мішкоподібне випинання стінки артерії або серця" },
+            { word: "Флебіт", level: "clinical", category: "Судинна хірургія", hint: "Запалення стінки венозної судини" },
+            { word: "Тромбофлебіт", level: "clinical", category: "Судинна хірургія", hint: "Запалення стінки вени з утворенням тромбу, що закриває її просвіт" },
+            { word: "Лімфаденіт", level: "clinical", category: "Хірургія", hint: "Запалення лімфатичних вузлів" },
+            { word: "Лімфостаз", level: "clinical", category: "Судинна хірургія", hint: "Порушення відтоку лімфи з вираженим набряком кінцівки" },
+            { word: "Гідроторакс", level: "clinical", category: "Пульмонологія", hint: "Скупчення незапальної рідини (транссудату) у плевральній порожнині" },
+            { word: "Гемоторакс", level: "clinical", category: "Торакальна хірургія", hint: "Скупчення крові в плевральній порожнині" },
+            { word: "Плеврит", level: "clinical", category: "Пульмонологія", hint: "Запалення серозних листків, що вкривають легені" },
+            { word: "Емфізема", level: "clinical", category: "Пульмонологія", hint: "Патологічне розширення повітряних просторів дистальніше термінальних бронхіол" },
+            { word: "Бронхоектази", level: "clinical", category: "Пульмонологія", hint: "Незворотне розширення ділянок бронхів із гнійним запаленням" },
+            { word: "Ателектаз", level: "clinical", category: "Пульмонологія", hint: "Спадання легеневої тканини з втратою її повітряності" },
+            { word: "Саркоїдоз", level: "clinical", category: "Пульмонологія", hint: "Запальне захворювання з утворенням гранульом переважно в легенях" },
+            { word: "Муковісцидоз", level: "clinical", category: "Генетика", hint: "Спадкове захворювання залоз зовнішньої секреції з виділенням в'язкого слизу" },
+            { word: "Езофагіт", level: "clinical", category: "Гастроентерологія", hint: "Запалення слизової оболонки стравоходу" },
+            { word: "Дуоденіт", level: "clinical", category: "Гастроентерологія", hint: "Запалення слизової оболонки дванадцятипалої кишки" },
+            { word: "Ентерит", level: "clinical", category: "Гастроентерологія", hint: "Запалення тонкого кишечника" },
+            { word: "Гепатомегалія", level: "clinical", category: "Гепатологія", hint: "Патологічне збільшення розмірів печінки" },
+            { word: "Спленомегалія", level: "clinical", category: "Гематологія", hint: "Збільшення розмірів селезінки" },
+            { word: "Холелітіаз", level: "clinical", category: "Хірургія", hint: "Жовчнокам'яна хвороба — утворення конкрементів у жовчному міхурі чи протоках" },
+            { word: "Уролітіаз", level: "clinical", category: "Урологія", hint: "Сечокам'яна хвороба — утворення каменів у нирках та сечовивідних шляхах" },
+            { word: "Гломерулонефрит", level: "clinical", category: "Нефрологія", hint: "Імунозапальне ураження ниркових клубочків" },
+            { word: "Гідронефроз", level: "clinical", category: "Урологія", hint: "Розширення ниркової миски та чашечок через порушення відтоку сечі" },
+            { word: "Анурія", level: "clinical", category: "Нефрологія", hint: "Повне припинення надходження сечі в сечовий міхур" },
+            { word: "Олігурія", level: "clinical", category: "Нефрологія", hint: "Зменшення добової кількості виділеної сечі (менше 500 мл)" },
+            { word: "Поліурія", level: "clinical", category: "Ендокринологія", hint: "Збільшене утворення сечі, характерне для цукрового та нецукрового діабету" },
+            { word: "Дизурія", level: "clinical", category: "Урологія", hint: "Болісне або утруднене сечовипускання" },
+            { word: "Простатит", level: "clinical", category: "Урологія", hint: "Запалення передміхурової залози у чоловіків" },
+            { word: "Аденома простати", level: "clinical", category: "Урологія", hint: "Доброякісна гіперплазія передміхурової залози" },
+            { word: "Міома матки", level: "clinical", category: "Гінекологія", hint: "Доброякісна пухлина з м'язового шару матки" },
+            { word: "Ендометрит", level: "clinical", category: "Гінекологія", hint: "Запалення внутрішньої слизової оболонки матки" },
+            { word: "Аднексит", level: "clinical", category: "Гінекологія", hint: "Запалення придатків матки (маткових труб та яєчників)" },
+            { word: "Мастит", level: "clinical", category: "Хірургія", hint: "Запалення паренхіми та інтерстицію молочної залози" },
+            { word: "Гестоз", level: "clinical", category: "Акушерство", hint: "Ускладнення другої половини вагітності (прееклампсія)" },
+            { word: "Еклампсія", level: "clinical", category: "Акушерство", hint: "Найважча форма гестозу вагітних із судомними нападами" },
+            { word: "Позаматкова вагітність", level: "clinical", category: "Гінекологія", hint: "Імплантація заплідненої яйцеклітини поза порожниною матки" },
+            { word: "Ендометріоз", level: "clinical", category: "Гінекологія", hint: "Розростання клітин ендометрія за межами внутрішнього шару матки" },
+            { word: "Ендокринопатія", level: "clinical", category: "Ендокринологія", hint: "Загальна назва порушень функції залоз внутрішньої секреції" },
+            { word: "Зоб", level: "clinical", category: "Ендокринологія", hint: "Стійке збільшення щитоподібної залози, не пов'язане із запаленням чи пухлиною" },
+            { word: "Гіперглікемія", level: "clinical", category: "Ендокринологія", hint: "Підвищений вміст глюкози в сироватці крові" },
+            { word: "Кетоацидоз", level: "clinical", category: "Ендокринологія", hint: "Гостре ускладнення діабету з накопиченням кетонових тіл та запахом ацетону" },
+            { word: "Ожиріння", level: "clinical", category: "Ендокринологія", hint: "Надмірне накопичення жирової тканини з індексом маси тіла понад 30" },
+            { word: "Кахексія", level: "clinical", category: "Онкологія", hint: "Крайній ступінь виснаження організму з різкою втратою ваги" },
+            { word: "Анорексія", level: "clinical", category: "Психіатрія", hint: "Розлад харчової поведінки зі свідомою відмовою від їжі" },
+            { word: "Булімія", level: "clinical", category: "Психіатрія", hint: "Розлад харчової поведінки з нападами неконтрольованого переїдання" },
+            { word: "Шизофренія", level: "clinical", category: "Психіатрія", hint: "Хронічний психічний розлад із галюцинаціями, маячнею та розщепленням мислення" },
+            { word: "Біполярний розлад", level: "clinical", category: "Психіатрія", hint: "Психічне захворювання з чергуванням фаз манії та депресії" },
+            { word: "Деменція", level: "clinical", category: "Неврологія", hint: "Набуте недоумство зі стійким зниженням пізнавальної діяльності" },
+            { word: "Хвороба Альцгеймера", level: "clinical", category: "Неврологія", hint: "Нейродегенеративне захворювання, найчастіша причина старечої деменції" },
+            { word: "Хвороба Паркінсона", level: "clinical", category: "Неврологія", hint: "Хронічне прогресуюче захворювання мозку з тремором спокою та ригідністю" },
+            { word: "Розсіяний склероз", level: "clinical", category: "Неврологія", hint: "Аутоімунне руйнування мієлінової оболонки нервових волокон у ЦНС" },
+            { word: "Енцефаліт", level: "clinical", category: "Неврологія", hint: "Запалення речовини головного мозку" },
+            { word: "Мієліт", level: "clinical", category: "Неврологія", hint: "Запалення спинного мозку" },
+            { word: "Невралгія", level: "clinical", category: "Неврологія", hint: "Нападоподібний пекучий біль по ходу периферичного нерва" },
+            { word: "Радикуліт", level: "clinical", category: "Неврологія", hint: "Ураження корінців спинномозкових нервів" },
+            { word: "Остеохондроз", level: "clinical", category: "Неврологія", hint: "Дегенеративне ураження міжхребцевих дисків" },
+            { word: "Сколіоз", level: "clinical", category: "Ортопедія", hint: "Стійке бокове викривлення хребта у фронтальній площині" },
+            { word: "Кіфоз", level: "clinical", category: "Ортопедія", hint: "Викривлення верхнього відділу хребта опуклістю назад (сутулість)" },
+            { word: "Лордоз", level: "clinical", category: "Ортопедія", hint: "Вигин хребта, звернений опуклістю вперед" },
+            { word: "Плоскостопість", level: "clinical", category: "Ортопедія", hint: "Деформація стопи зі сплощенням її склепінь" },
+            { word: "Артрит", level: "clinical", category: "Ревматологія", hint: "Запальне захворювання одного або кількох суглобів" },
+            { word: "Ревматизм", level: "clinical", category: "Ревматологія", hint: "Системне запальне захворювання сполучної тканини з переважним ураженням серця" },
+            { word: "Системний червоний вовчак", level: "clinical", category: "Ревматологія", hint: "Аутоімунне захворювання з характерним висипом на обличчі у формі «метелика»" },
+            { word: "Васкуліт", level: "clinical", category: "Ревматологія", hint: "Імунопатологічне запалення стінок кровоносних судин" },
+            { word: "Остеомієліт", level: "clinical", category: "Хірургія", hint: "Гнійно-некротичне ураження кістки та кісткового мозку" },
+            { word: "Флегмона", level: "clinical", category: "Хірургія", hint: "Гостре розлите гнійне запалення жирової клітковини без чітких меж" },
+            { word: "Абсцес", level: "clinical", category: "Хірургія", hint: "Обмежене капсулою скупчення гною в тканинах або органах" },
+            { word: "Фурункул", level: "clinical", category: "Хірургія", hint: "Гостре гнійно-некротичне запалення волосяного фолікула (чиряк)" },
+            { word: "Карбункул", level: "clinical", category: "Хірургія", hint: "Гнійно-некротичне запалення кількох сусідніх волосяних фолікулів" },
+            { word: "Гідраденіт", level: "clinical", category: "Хірургія", hint: "Гнійне запалення потових залоз, найчастіше під пахвами («суче вим'я»)" },
+            { word: "Панарицій", level: "clinical", category: "Хірургія", hint: "Гостре гнійне запалення тканин пальця" },
+            { word: "Бешиха", level: "clinical", category: "Інфекції", hint: "Стрептококове запалення шкіри з яскравим червоним набряком у вигляді «язиків полум'я»" },
+            { word: "Гангрена", level: "clinical", category: "Хірургія", hint: "Омертвіння тканин живого організму (суха або волога)" },
+            { word: "Некроз", level: "clinical", category: "Патоморфологія", hint: "Передчасна загибель клітин і живих тканин в організмі" },
+            { word: "Апоптоз", level: "clinical", category: "Біологія", hint: "Програмована клітинна смерть" },
+            { word: "Гіпертрофія", level: "clinical", category: "Патофізіологія", hint: "Збільшення об'єму та маси органа чи клітин" },
+            { word: "Атрофія", level: "clinical", category: "Патофізіологія", hint: "Зменшення розмірів органа або тканини з порушенням їхньої функції" },
+            { word: "Дисплазія", level: "clinical", category: "Патоморфологія", hint: "Порушення розвитку тканин, органів або частин тіла" },
+            { word: "Кіста", level: "clinical", category: "Хірургія", hint: "Патологічна порожнина в органах або тканинах зі стінкою та рідким вмістом" },
+            { word: "Поліп", level: "clinical", category: "Онкологія", hint: "Доброякісне утворення, що виступає над поверхнею слизової оболонки" },
+            { word: "Ліпома", level: "clinical", category: "Хірургія", hint: "Доброякісна пухлина з жирової тканини («жировик»)" },
+            { word: "Меланома", level: "clinical", category: "Онкологія", hint: "Злоякісна пухлина, що розвивається з пігментних клітин меланоцитів" },
+            { word: "Саркома", level: "clinical", category: "Онкологія", hint: "Злоякісна пухлина зі сполучної, кісткової або м'язової тканини" },
+            { word: "Карцинома", level: "clinical", category: "Онкологія", hint: "Злоякісна пухлина з епітеліальних клітин (рак)" },
+            { word: "Лейкоз", level: "clinical", category: "Гематологія", hint: "Злоякісне захворювання кровотворної системи («білокрів'я»)" },
+            { word: "Лімфома", level: "clinical", category: "Онкогематологія", hint: "Злоякісна пухлина лімфатичної тканини" },
+            { word: "Хіміотерапія", level: "clinical", category: "Онкологія", hint: "Лікування злоякісних пухлин за допомогою цитостатичних препаратів" },
+            { word: "Променева терапія", level: "clinical", category: "Онкологія", hint: "Лікування пухлин іонізуючим випромінюванням" },
+            { word: "Паліативна допомога", level: "clinical", category: "Організація", hint: "Підхід, що покращує якість життя пацієнтів із невиліковними хворобами" },
+            { word: "Евтаназія", level: "clinical", category: "Біоетика", hint: "Практика припинення життя людини, яка страждає від невиліковної хвороби" },
+            { word: "Кома", level: "clinical", category: "Реаніматологія", hint: "Глибоке пригнічення ЦНС із повною втратою свідомості та реакції на подразники" },
+            { word: "Делірій", level: "clinical", category: "Психіатрія", hint: "Гострий розлад свідомості із зоровими галюцинаціями та збудженням («біла гарячка»)" },
+            { word: "Галлюцинація", level: "clinical", category: "Психіатрія", hint: "Сприйняття об'єктів чи звуків, яких насправді немає в реальності" },
+            { word: "Афазія", level: "clinical", category: "Неврологія", hint: "Системне порушення вже сформованого мовлення при ураженні кори мозку" },
+            { word: "Дизартрія", level: "clinical", category: "Неврологія", hint: "Порушення вимови слів через ураження іннервації мовного апарату" },
+            { word: "Дисфагія", level: "clinical", category: "Гастроентерологія", hint: "Утруднення або біль при ковтанні" },
+            { word: "Парез", level: "clinical", category: "Неврологія", hint: "Часткове ослаблення довільних рухів м'язів" },
+            { word: "Параліч", level: "clinical", category: "Неврологія", hint: "Повна відсутність довільних рухів через ураження нервової системи" },
+            { word: "Геміплегія", level: "clinical", category: "Неврологія", hint: "Повний параліч м'язів однієї половини тіла (правої або лівої)" },
+            { word: "Тремор", level: "clinical", category: "Неврологія", hint: "Ритмічне мимовільне тремтіння кінцівок або голови" },
+            { word: "Атаксія", level: "clinical", category: "Неврологія", hint: "Порушення узгодженості рухів різних м'язів (хитка хода)" },
+            { word: "Ністагм", level: "clinical", category: "Неврологія", hint: "Мимовільні ритмічні коливальні рухи очних яблук" },
+            { word: "Анізокорія", level: "clinical", category: "Неврологія", hint: "Різний розмір зіниць правого та лівого ока" },
+            { word: "Птоз", level: "clinical", category: "Неврологія", hint: "Опущення верхньої повіки" },
+            { word: "Екзофтальм", level: "clinical", category: "Ендокринологія", hint: "Випинання очного яблука вперед («витрішкуватість» при тиреотоксикозі)" },
+            { word: "Косоокість", level: "clinical", category: "Офтальмологія", hint: "Відхилення зорової осі одного з очей від спільної точки фіксації (страбізм)" },
+            { word: "Міопія", level: "clinical", category: "Офтальмологія", hint: "Короткозорість — порушення зору, при якому людина погано бачить вдалечінь" },
+            { word: "Гіперметропія", level: "clinical", category: "Офтальмологія", hint: "Далекозорість — фокусування зображення за сітківкою" },
+            { word: "Астигматизм", level: "clinical", category: "Офтальмологія", hint: "Дефект зору, пов'язаний із порушенням сферичної форми рогівки чи кришталика" },
+            { word: "Синусит", level: "clinical", category: "Отоларингологія", hint: "Запалення слизової оболонки придаткових пазух носа" },
+            { word: "Гайморит", level: "clinical", category: "Отоларингологія", hint: "Запалення верхньощелепної (гайморової) пазухи носа" },
+            { word: "Фронтит", level: "clinical", category: "Отоларингологія", hint: "Запалення лобової придаткової пазухи носа" },
+            { word: "Тонзиліт", level: "clinical", category: "Отоларингологія", hint: "Гостре або хронічне запалення піднебінних мигдаликів" },
+            { word: "Ларингіт", level: "clinical", category: "Отоларингологія", hint: "Запалення слизової гортані з осиплістю або втратою голосу" },
+            { word: "Фарингіт", level: "clinical", category: "Отоларингологія", hint: "Запалення слизової оболонки та лімфоїдної тканини глотки" },
+            { word: "Аденоїди", level: "clinical", category: "Отоларингологія", hint: "Патологічне розростання носоглоткового мигдалика, частіше у дітей" },
+            { word: "Риніт", level: "clinical", category: "Отоларингологія", hint: "Запалення слизової оболонки порожнини носа" },
+            { word: "Носова кровотеча", level: "clinical", category: "Отоларингологія", hint: "Епістаксис — витікання крові з судин носової перегородки" },
+            { word: "Аудіометрія", level: "clinical", category: "Отоларингологія", hint: "Вимірювання гостроти слуху за допомогою спеціального приладу" },
+            { word: "Томографія", level: "clinical", category: "Діагностика", hint: "Пошарове сканування внутрішніх органів (КТ або МРТ)" },
+            { word: "Електроенцефалографія", level: "clinical", category: "Неврологія", hint: "Реєстрація біоелектричної активності головного мозку (ЕЕГ)" },
+            { word: "Ехокардіографія", level: "clinical", category: "Кардіологія", hint: "Ультразвукове дослідження серця та його клапанів (ЕхоКГ)" },
+            { word: "Холтер", level: "clinical", category: "Кардіологія", hint: "Добове моніторування ЕКГ або артеріального тиску" },
+            { word: "Люмбальна пункція", level: "clinical", category: "Неврологія", hint: "Прокол у поперековій ділянці для отримання спинномозкової рідини" },
+            { word: "Спинномозкова рідина", level: "clinical", category: "Анатомія", hint: "Ліквор, що омиває головний та спинний мозок" },
+            { word: "Гематокрит", level: "clinical", category: "Гематологія", hint: "Співвідношення об'єму еритроцитів до загального об'єму крові" },
+            { word: "ШОЕ", level: "clinical", category: "Лабораторія", hint: "Швидкість осідання еритроцитів — неспецифічний маркер запалення" },
+            { word: "Білірубін", level: "clinical", category: "Біохімія", hint: "Жовчний пігмент, продукт розпаду гемоглобіну" },
+            { word: "Креатинін", level: "clinical", category: "Нефрологія", hint: "Кінцевий продукт обміну білків, маркер функції нирок" },
+            { word: "Сечовина", level: "clinical", category: "Біохімія", hint: "Азотиста сполука, що утворюється в печінці та виводиться нирками" },
+            { word: "Альбумін", level: "clinical", category: "Біохімія", hint: "Основний білок плазми крові, що синтезується в печінці" },
+            { word: "Фібриноген", level: "clinical", category: "Гематологія", hint: "Розчинний білок плазми, який перетворюється на фібрин при згортанні крові" },
+            { word: "Антитіло", level: "clinical", category: "Імунологія", hint: "Імуноглобулін, що розпізнає та нейтралізує чужорідні антигени" },
+            { word: "Антиген", level: "clinical", category: "Імунологія", hint: "Чужорідна для організму речовина, що викликає імунну відповідь" },
+            { word: "Фагоцитоз", level: "clinical", category: "Імунологія", hint: "Поглинання та перетравлення клітинами твердих частинок або бактерій" },
+            { word: "Алерген", level: "clinical", category: "Алергологія", hint: "Речовина, здатна викликати алергічну реакцію" },
+            { word: "Гістамін", level: "clinical", category: "Біохімія", hint: "Медіатор алергічних реакцій негайного типу та регулятор шлункової секреції" },
+            { word: "Анальгетик", level: "clinical", category: "Фармакологія", hint: "Лікарський засіб для зняття больового синдрому" },
+            { word: "Антипіретик", level: "clinical", category: "Фармакологія", hint: "Жарознижувальний лікарський засіб" },
+            { word: "Спазмолітик", level: "clinical", category: "Фармакологія", hint: "Препарат, що розслабляє гладку мускулатуру внутрішніх органів" },
+            { word: "Діуретик", level: "clinical", category: "Фармакологія", hint: "Сечогінний препарат для виведення зайвої рідини та зниження тиску" },
+            { word: "Бета-блокатор", level: "clinical", category: "Фармакологія", hint: "Кардіологічний препарат, що зменшує частоту пульсу та тиск" },
+            { word: "Статини", level: "clinical", category: "Фармакологія", hint: "Препарати для зниження рівня холестерину в крові" },
+            { word: "Антидепресант", level: "clinical", category: "Фармакологія", hint: "Психотропний препарат для лікування депресії та тривожних розладів" },
+            { word: "Транквілізатор", level: "clinical", category: "Фармакологія", hint: "Анксіолітик — заспокійливий засіб, що знімає тривогу та страх" },
+            { word: "Нейролептик", level: "clinical", category: "Фармакологія", hint: "Антипсихотичний препарат для лікування психозів" },
+            { word: "Сорбент", level: "clinical", category: "Фармакологія", hint: "Препарат, що поглинає токсини в травному тракті (наприклад, активоване вугілля)" },
+            { word: "Пробіотик", level: "clinical", category: "Фармакологія", hint: "Препарат із живими корисними мікроорганізмами для мікрофлори кишечника" },
+            { word: "Кортикостероїд", level: "clinical", category: "Фармакологія", hint: "Синтетичний аналог гормонів кори наднирників із потужною протизапальною дією" },
+            { word: "Антидот", level: "clinical", category: "Токсикологія", hint: "Протиотрута, що нейтралізує дію конкретного токсину" },
+            { word: "Інтоксикація", level: "clinical", category: "Токсикологія", hint: "Отруєння організму токсичними речовинами" },
+            { word: "Дегідратація", level: "clinical", category: "Патофізіологія", hint: "Зневоднення організму внаслідок втрати рідини та електролітів" },
+            { word: "Ацидоз", level: "clinical", category: "Біохімія", hint: "Зсув кислотно-лужного балансу організму в кислий бік (зниження pH)" },
+            { word: "Алкалоз", level: "clinical", category: "Біохімія", hint: "Зсув кислотно-лужного балансу організму в лужний бік (підвищення pH)" },
+            { word: "Гомеостаз", level: "clinical", category: "Фізіологія", hint: "Здатність організму підтримувати сталість внутрішнього середовища" },
+            { word: "Перфузія", level: "clinical", category: "Фізіологія", hint: "Природне або штучне кровопостачання органа чи тканини" },
+            { word: "Оксигенація", level: "clinical", category: "Реаніматологія", hint: "Насичення крові та тканин киснем" },
+            { word: "Сатурація", level: "clinical", category: "Реаніматологія", hint: "Відсоток насичення гемоглобіну крові киснем (в нормі 95-99%)" },
+            { word: "Гіпервентиляція", level: "clinical", category: "Пульмонологія", hint: "Інтенсивне та глибоке дихання, що перевищує потреби організму в кисні" },
+            { word: "Апное", level: "clinical", category: "Пульмонологія", hint: "Тимчасова зупинка дихальних рухів (наприклад, уві сні)" },
+            { word: "Тахіпное", level: "clinical", category: "Пульмонологія", hint: "Прискорене поверхневе дихання" },
+            { word: "Екстрасистолія", level: "clinical", category: "Кардіологія", hint: "Позачергове передчасне скорочення серця" },
+            { word: "Фібриляція", level: "clinical", category: "Кардіологія", hint: "Хаотичне, некоординоване скорочення окремих волокон міокарда" },
+            { word: "Блокада серця", level: "clinical", category: "Кардіологія", hint: "Уповільнення або припинення проведення електричного імпульсу в серці" },
+            { word: "Кардіостимулятор", level: "clinical", category: "Кардіохірургія", hint: "Імплантований прилад для підтримання правильного ритму серця" },
+            { word: "Стентування", level: "clinical", category: "Кардіохірургія", hint: "Встановлення сітчастого каркаса в звужену артерію для відновлення кровотоку" },
+            { word: "Шунтування", level: "clinical", category: "Кардіохірургія", hint: "Створення обхідного шляху кровотоку в обхід ураженої ділянки судини" },
+            { word: "Апендектомія", level: "clinical", category: "Хірургія", hint: "Хірургічна операція з видалення червоподібного відростка" },
+            { word: "Холецистектомія", level: "clinical", category: "Хірургія", hint: "Хірургічне видалення жовчного міхура" },
+            { word: "Трепанація", level: "clinical", category: "Нейрохірургія", hint: "Хірургічне утворення отвору в кістковій тканині (найчастіше черепа)" },
+            { word: "Кріодеструкція", level: "clinical", category: "Хірургія", hint: "Локальне руйнування патологічних тканин наднизькими температурами (рідким азотом)" },
+            { word: "Коагуляція", level: "clinical", category: "Хірургія", hint: "Згортання крові або припікання тканин для зупинки кровотечі" },
+            { word: "Тампонада", level: "clinical", category: "Невідкладна допомога", hint: "Здавлення серця рідиною в перикарді або туге заповнення рани марлею" },
+            { word: "Іммобілізація", level: "clinical", category: "Травматологія", hint: "Створення нерухомості ушкодженої частини тіла при переломах" },
+            { word: "Репозиція", level: "clinical", category: "Травматологія", hint: "Зіставлення уламків кістки при переломі в правильне положення" },
+            { word: "Артроскопія", level: "clinical", category: "Ортопедія", hint: "Малоінвазивна ендоскопічна операція всередині суглоба" },
+            { word: "Ендопротезування", level: "clinical", category: "Ортопедія", hint: "Заміна зруйнованого суглоба штучним імплантатом" },
+            { word: "Бурсит", level: "clinical", category: "Ортопедія", hint: "Запалення слизової навколосуглобової сумки" },
+            { word: "Тендиніт", level: "clinical", category: "Ортопедія", hint: "Запалення та дистрофія тканини сухожилля" },
+            { word: "Епікондиліт", level: "clinical", category: "Ортопедія", hint: "Запалення в місці прикріплення м'язів до надвиростка плеча («лікоть тенісиста»)" },
+            { word: "Контрактура", level: "clinical", category: "Ортопедія", hint: "Стійке обмеження пасивних рухів у суглобі" },
+            { word: "Анкілоз", level: "clinical", category: "Ортопедія", hint: "Повна нерухомість суглоба внаслідок зрощення суглобових поверхонь" },
+            { word: "Рахіт", level: "clinical", category: "Педіатрія", hint: "Порушення мінералізації кісток у дітей через дефіцит вітаміну D" },
+            { word: "Жовтяниця новонароджених", level: "clinical", category: "Неонатологія", hint: "Фізіологічне пожовтіння шкіри немовляти в перші дні життя" },
+            { word: "Асфіксія новонародженого", level: "clinical", category: "Неонатологія", hint: "Відсутність або порушення самостійного дихання дитини при народженні" },
+            { word: "Шкала Апгар", level: "clinical", category: "Неонатологія", hint: "Система швидкої оцінки стану новонародженого на 1-й та 5-й хвилині" },
+            { word: "Недоношеність", level: "clinical", category: "Неонатологія", hint: "Народження дитини до закінчення 37-го тижня вагітності" },
+            { word: "Гідроцефалія", level: "clinical", category: "Нейрохірургія", hint: "Надмірне скупчення спинномозкової рідини в шлуночках головного мозку («водянка»)" },
+            { word: "Мікроцефалія", level: "clinical", category: "Генетика", hint: "Значне зменшення розмірів черепа та головного мозку" },
+            { word: "Синдром Дауна", level: "clinical", category: "Генетика", hint: "Генетична аномалія, спричинена наявністю третьої копії 21-ї хромосоми" },
+            { word: "Дальтонізм", level: "clinical", category: "Офтальмологія", hint: "Спадкова особливість зору, що проявляється нездатністю розрізняти певні кольори" },
+            { word: "Альбінізм", level: "clinical", category: "Генетика", hint: "Вроджена відсутність пігменту меланіну в шкірі, волоссі та райдужці" },
+            { word: "Гемофілія", level: "clinical", category: "Гематологія", hint: "Зчеплене зі статтю спадкове порушення згортання крові" },
+            { word: "Тромбоцитопенія", level: "clinical", category: "Гематологія", hint: "Зниження кількості тромбоцитів у крові з ризиком кровоточивості" },
+            { word: "Лейкоцитоз", level: "clinical", category: "Гематологія", hint: "Підвищення рівня лейкоцитів у крові, зазвичай при бактеріальній інфекції" },
+            { word: "Лейкопенія", level: "clinical", category: "Гематологія", hint: "Зниження кількості лейкоцитів у периферичній крові" },
+            { word: "Еритроцитоз", level: "clinical", category: "Гематологія", hint: "Підвищений вміст еритроцитів у одиниці об'єму крові" },
+            { word: "Панцитопенія", level: "clinical", category: "Гематологія", hint: "Одночасне зниження всіх трьох типів клітин крові" },
+            { word: "Гемоліз", level: "clinical", category: "Гематологія", hint: "Руйнування еритроцитів із виходом гемоглобіну в плазму" },
+            { word: "Аглютинація", level: "clinical", category: "Імунологія", hint: "Склеювання та випадання в осад еритроцитів або бактерій під дією антитіл" },
+            { word: "Сенсибілізація", level: "clinical", category: "Алергологія", hint: "Підвищення чутливості організму до впливу певного алергену" },
+            { word: "Імунодефіцит", level: "clinical", category: "Імунологія", hint: "Зниження або відсутність здатності імунної системи захищати організм" },
+            { word: "Аутоімунний процес", level: "clinical", category: "Імунологія", hint: "Атака імунної системи на власні здорові клітини та тканини організму" },
+            { word: "Епідемія", level: "clinical", category: "Епідеміологія", hint: "Масове поширення інфекційної хвороби серед населення певної території" },
+            { word: "Пандемія", level: "clinical", category: "Епідеміологія", hint: "Епідемія, що охоплює кілька країн або цілі континенти" },
+            { word: "Інкубаційний період", level: "clinical", category: "Інфекції", hint: "Проміжок часу від моменту зараження до появи перших симптомів" },
+            { word: "Нозокоміальна інфекція", level: "clinical", category: "Епідеміологія", hint: "Внутрішньолікарняна інфекція, набута пацієнтом у стаціонарі" },
+            { word: "Дезинфекція", level: "clinical", category: "Епідеміологія", hint: "Знищення збудників інфекційних хвороб у навколишньому середовищі" },
+            { word: "Бактеріємія", level: "clinical", category: "Інфекції", hint: "Наявність живих бактерій у системному кровотоці" },
+            { word: "Віремія", level: "clinical", category: "Інфекції", hint: "Циркуляція вірусів у крові" },
+            { word: "Токсемія", level: "clinical", category: "Патофізіологія", hint: "Наявність у крові токсинів бактеріального або власного походження" },
+            { word: "Екзотоксин", level: "clinical", category: "Мікробіологія", hint: "Білкова отрута, яку жива бактерія виділяє в навколишнє середовище" },
+            { word: "Ендотоксин", level: "clinical", category: "Мікробіологія", hint: "Токсичний компонент клітинної стінки грамнегативних бактерій" },
+            { word: "Резистентність", level: "clinical", category: "Мікробіологія", hint: "Стійкість мікроорганізмів до дії антибіотиків" },
+            { word: "Бактеріофаг", level: "clinical", category: "Мікробіологія", hint: "Вірус, який вибірково уражає та знищує бактеріальні клітини" },
+            { word: "Мікробіом", level: "clinical", category: "Біологія", hint: "Сукупність усіх мікроорганізмів, що населяють організм людини" },
+            { word: "Дисбіоз", level: "clinical", category: "Гастроентерологія", hint: "Порушення якісного та кількісного складу нормальної мікрофлори" },
+            { word: "Кандидоз", level: "clinical", category: "Інфекції", hint: "Грибкове ураження слизових оболонок або шкіри родом Candida (молочниця)" },
+            { word: "Мікоз", level: "clinical", category: "Дерматологія", hint: "Захворювання, спричинене паразитичними грибками" },
+            { word: "Герпес", level: "clinical", category: "Інфекції", hint: "Вірусне захворювання з характерним висипом згрупованих пухирців на губах чи тілі" },
+            { word: "Оперізувальний лишай", level: "clinical", category: "Інфекції", hint: "Реактивація вірусу вітряної віспи вздовж чутливих нервів" },
+            { word: "Мононуклеоз", level: "clinical", category: "Інфекції", hint: "Вірусна хвороба (вірус Епштейна-Барр) із лихоманкою, ангіною та збільшенням лімфовузлів" },
+            { word: "Бореліоз", level: "clinical", category: "Інфекції", hint: "Хвороба Лайма — інфекція після укусу кліща з кільцеподібною еритемою" },
+            { word: "Лептоспіроз", level: "clinical", category: "Інфекції", hint: "Зоонозна інфекція з ураженням нирок, печінки та литкових м'язів" },
+            { word: "Бруцельоз", level: "clinical", category: "Інфекції", hint: "Інфекція, що передається від хворих тварин і вражає опорно-руховий апарат" },
+            { word: "Токсоплазмоз", level: "clinical", category: "Паразитологія", hint: "Паразитарне захворювання, джерелом якого часто є коти" },
+            { word: "Аскаридоз", level: "clinical", category: "Паразитологія", hint: "Гельмінтоз, викликаний круглими червами, личинки яких мігрують через легені" },
+            { word: "Ентеробіоз", level: "clinical", category: "Паразитологія", hint: "Гельмінтоз, спричинений гостриками, з нічним свербежем" },
+            { word: "Лямбліоз", level: "clinical", category: "Паразитологія", hint: "Протозойна інфекція тонкого кишечника" },
+            { word: "Кератит", level: "clinical", category: "Офтальмологія", hint: "Запалення рогівки ока з її помутнінням" },
+            { word: "Блефарит", level: "clinical", category: "Офтальмологія", hint: "Двобічне хронічне запалення країв повік" },
+            { word: "Ячмінь", level: "clinical", category: "Офтальмологія", hint: "Гостре гнійне запалення волосяного мішечка вії або сальної залози (гордеолум)" },
+            { word: "Халязіон", level: "clinical", category: "Офтальмологія", hint: "Хронічне проліферативне запалення мейбомієвої залози повіки («градина»)" },
+            { word: "Відшарування сітківки", level: "clinical", category: "Офтальмологія", hint: "Невідкладний стан в офтальмології — відділення сітківки від судинної оболонки" },
+            { word: "Макулодистрофія", level: "clinical", category: "Офтальмологія", hint: "Ураження центральної зони сітківки, що призводить до втрати центрального зору" },
+            { word: "Амбліопія", level: "clinical", category: "Офтальмологія", hint: "Ослаблення зору без видимих анатомічних змін ока («ліниве око»)" },
+            { word: "Пресбіопія", level: "clinical", category: "Офтальмологія", hint: "Вікова далекозорість внаслідок втрати еластичності кришталика" },
+            { word: "Офтальмоскопія", level: "clinical", category: "Офтальмологія", hint: "Огляд очного дна, диска зорового нерва та судин сітківки" },
+            { word: "Тонометрія ока", level: "clinical", category: "Офтальмологія", hint: "Вимірювання внутрішньоочного тиску" },
+            { word: "Тимпанопластика", level: "clinical", category: "Отоларингологія", hint: "Хірургічне відновлення цілісності барабанної перетинки та слухових кісточок" },
+            { word: "Септопластика", level: "clinical", category: "Отоларингологія", hint: "Хірургічна корекція викривленої носової перегородки" },
+            { word: "Тонзилектомія", level: "clinical", category: "Отоларингологія", hint: "Операція з повного видалення піднебінних мигдаликів" },
+            { word: "Ларингоскопія", level: "clinical", category: "Отоларингологія", hint: "Візуальний огляд гортані та голосових зв'язок" },
+            { word: "Отоскопія", level: "clinical", category: "Отоларингологія", hint: "Огляд зовнішнього слухового проходу та барабанної перетинки" },
+            { word: "Парадонтоз", level: "clinical", category: "Стоматологія", hint: "Системне дистрофічне ураження навколозубних тканин з оголенням шийок зубів" },
+            { word: "Періодонтит", level: "clinical", category: "Стоматологія", hint: "Запалення тканин, що утримують корінь зуба в альвеолі" },
+            { word: "Флюс", level: "clinical", category: "Стоматологія", hint: "Одонтогенний періостит — гнійне запалення окістя щелепи з набряком щоки" },
+            { word: "Імплантація зуба", level: "clinical", category: "Стоматологія", hint: "Вживлення титанового штучного кореня в кістку щелепи" },
+            { word: "Вініри", level: "clinical", category: "Стоматологія", hint: "Тонкі керамічні накладки на передню поверхню зубів" },
+            { word: "Алопеція", level: "clinical", category: "Дерматологія", hint: "Патологічне випадіння волосся, що призводить до порідіння або облисіння" },
+            { word: "Вітиліго", level: "clinical", category: "Дерматологія", hint: "Порушення пігментації з появою білих депігментованих плям на шкірі" },
+            { word: "Розацеа", level: "clinical", category: "Дерматологія", hint: "Хронічне захворювання шкіри обличчя зі стійким почервонінням та судинними зірочками" },
+            { word: "Себорея", level: "clinical", category: "Дерматологія", hint: "Порушення функції сальних залоз зі зміною складу шкірного сала" },
+            { word: "Дерматит", level: "clinical", category: "Дерматологія", hint: "Контактне або алергічне запалення шкіри" },
+            { word: "Пролежень", level: "clinical", category: "Хірургія", hint: "Ішемічний некроз м'яких тканин у лежачих хворих через тривале здавлення" },
+            { word: "Еритема", level: "clinical", category: "Дерматологія", hint: "Обмежене почервоніння шкіри внаслідок розширення капілярів" },
+            { word: "Папула", level: "clinical", category: "Дерматологія", hint: "Безпорожнинний вузлик, що підвищується над рівнем шкіри" },
+            { word: "Пустула", level: "clinical", category: "Дерматологія", hint: "Елемент висипу з гнійним вмістом (гнійничок)" },
+            { word: "Везикула", level: "clinical", category: "Дерматологія", hint: "Дрібний поверхневий пухирець із прозорим серозним вмістом" },
+            { word: "Пруритус", level: "clinical", category: "Дерматологія", hint: "Медичний термін для позначення шкірного свербежу" },
+            { word: "Гіпергідроз", level: "clinical", category: "Дерматологія", hint: "Підвищене потовиділення" },
+            { word: "Реабілітологія", level: "clinical", category: "Реабілітація", hint: "Наука про відновлення втрачених функцій організму після травм і хвороб" },
+            { word: "Кінезіотерапія", level: "clinical", category: "Реабілітація", hint: "Лікування рухом за допомогою спеціальних фізичних вправ" },
+            { word: "Електрофорез", level: "clinical", category: "Фізіотерапія", hint: "Введення лікарських речовин через шкіру за допомогою постійного струму" },
+            { word: "Магнітотерапія", level: "clinical", category: "Фізіотерапія", hint: "Метод фізіотерапії з використанням статичного або змінного магнітного поля" },
+            { word: "Ультразвукова терапія", level: "clinical", category: "Фізіотерапія", hint: "Лікувальний вплив механічних коливань високої частоти на тканини" },
+            { word: "Гіпербарична оксигенація", level: "clinical", category: "Реаніматологія", hint: "Лікування киснем під підвищеним тиском у барокамері" },
+            { word: "Плазмаферез", level: "clinical", category: "Трансфузіологія", hint: "Екстракорпоральне очищення крові шляхом видалення частини плазми" },
+            { word: "Гемосорбція", level: "clinical", category: "Токсикологія", hint: "Очищення крові від токсинів пропусканням через спеціальні сорбенти" },
+            { word: "Парентеральне харчування", level: "clinical", category: "Реаніматологія", hint: "Введення поживних речовин внутрішньовенно, минаючи травний тракт" },
+            { word: "Ентеральне харчування", level: "clinical", category: "Реаніматологія", hint: "Харчування спеціальними сумішами через зонд у шлунок або кишечник" },
+            { word: "Штучна вентиляція легень", level: "clinical", category: "Реаніматологія", hint: "Апаратне забезпечення газообміну в легенях (ШВЛ)" },
+            { word: "Серцево-легенева реанімація", level: "clinical", category: "Невідкладна допомога", hint: "Комплекс непрямого масажу серця та штучного дихання (СЛР)" },
+            { word: "Прийом Геймліха", level: "clinical", category: "Невідкладна допомога", hint: "Екстрені піддіафрагмальні поштовхи при потраплянні стороннього тіла в дихальні шляхи" },
+            { word: "Конікотомія", level: "clinical", category: "Невідкладна допомога", hint: "Екстрене розсічення перснещитоподібної зв'язки гортані при задусі" },
+            { word: "Плевральна пункція", level: "clinical", category: "Торакальна хірургія", hint: "Торакоцентез — прокол грудної стінки для видалення рідини або повітря" },
+            { word: "Лапароцентез", level: "clinical", category: "Хірургія", hint: "Прокол передньої черевної стінки для евакуації асцитичної рідини" },
+            { word: "Катетеризація сечового міхура", level: "clinical", category: "Урологія", hint: "Введення катетера через уретру для відведення сечі" },
+            { word: "Епідуральна анестезія", level: "clinical", category: "Анестезіологія", hint: "Регіонарне знеболення введенням анестетика в епідуральний простір хребта" },
+            { word: "Спінальна анестезія", level: "clinical", category: "Анестезіологія", hint: "Введення місцевого анестетика безпосередньо в субарахноїдальний простір до ліквору" },
+            { word: "Провідникова анестезія", level: "clinical", category: "Анестезіологія", hint: "Блокада проведення імпульсу по великому нервовому стовбуру або сплетенню" },
+            { word: "Премедикація", level: "clinical", category: "Анестезіологія", hint: "Попередня медикаментозна підготовка хворого до загальної анестезії" },
+            { word: "Міорелаксант", level: "clinical", category: "Анестезіологія", hint: "Препарат, що розслабляє скелетну мускулатуру під час операції" },
+            { word: "Коагулограма", level: "clinical", category: "Лабораторія", hint: "Комплексне дослідження системи згортання крові" },
+            { word: "Ліпідограма", level: "clinical", category: "Біохімія", hint: "Аналіз крові на фракції холестерину та тригліцериди" },
+            { word: "Глікований гемоглобін", level: "clinical", category: "Ендокринологія", hint: "Показник середнього рівня глюкози в крові за останні 3 місяці (HbA1c)" },
+            { word: "Імуноферментний аналіз", level: "clinical", category: "Лабораторія", hint: "Лабораторний метод виявлення антитіл або антигенів (ІФА)" },
+            { word: "Полімеразна ланцюгова реакція", level: "clinical", category: "Лабораторія", hint: "Високоточний метод молекулярної діагностики ДНК/РНК збудника (ПЛР)" },
+            { word: "Бактеріологічний посів", level: "clinical", category: "Мікробіологія", hint: "Вирощування мікроорганізмів на поживних середовищах для визначення чутливості до антибіотиків" },
+            { word: "Гістологія", level: "clinical", category: "Патоморфологія", hint: "Мікроскопічне дослідження зрізів тканин організму" },
+            { word: "Цитологія", level: "clinical", category: "Діагностика", hint: "Мікроскопічне вивчення будови окремих клітин (наприклад, ПАП-тест)" },
+            { word: "Скринінг", level: "clinical", category: "Профілактика", hint: "Масове обстеження населення для раннього виявлення безсимптомних хвороб" },
+            { word: "Карантинізація", level: "clinical", category: "Трансфузіологія", hint: "Зберігання замороженої плазми крові 6 місяців до повторного обстеження донора" },
+            { word: "Амбулаторія", level: "clinical", category: "Організація", hint: "Медичний заклад для надання допомоги пацієнтам, які не потребують госпіталізації" },
+            { word: "Стаціонар", level: "clinical", category: "Організація", hint: "Лікувальний заклад із цілодобовим перебуванням хворих на ліжках" },
+            { word: "Епікриз", level: "clinical", category: "Документація", hint: "Підсумковий висновок лікаря в історії хвороби при виписці пацієнта" },
+            { word: "Контрастна речовина", level: "clinical", category: "Діагностика", hint: "Препарат (наприклад, на основі йоду чи гадолінію) для кращої візуалізації на КТ/МРТ" },
+            { word: "Ізотопне сканування", level: "clinical", category: "Радіологія", hint: "Сцинтиграфія — візуалізація органів за допомогою радіофармпрепаратів" },
+
+            // ================= ПРОФЕСОРСЬКИЙ РІВЕНЬ (240 слів — 30%) =================
+            { word: "Феохромоцитома", level: "expert", category: "Ендокринологія", hint: "Гормонально активна пухлина мозкової речовини наднирників" },
+            { word: "Симптом Щоткіна-Блюмберга", level: "expert", category: "Хірургія", hint: "Різке посилення болю при швидкому віднятті руки від передньої черевної стінки" },
+            { word: "Хвороба Крона", level: "expert", category: "Гастроентерологія", hint: "Хронічне гранулематозне запалення будь-якого відділу ШКТ" },
+            { word: "Міастенія гравіс", level: "expert", category: "Неврологія", hint: "Аутоімунне нервово-м'язове захворювання з патологічною втомлюваністю" },
+            { word: "Ахалазія кардії", level: "expert", category: "Гастроентерологія", hint: "Порушення рефлекторного розкриття нижнього стравохідного сфінктера" },
+            { word: "Гемохроматоз", level: "expert", category: "Генетика", hint: "Спадкове порушення обміну заліза з його накопиченням в органах («бронзовий діабет»)" },
+            { word: "Синдром Марфана", level: "expert", category: "Генетика", hint: "Спадкова патологія сполучної тканини (високий зріст, арахнодактилія, аневризма аорти)" },
+            { word: "Перикардіоцентез", level: "expert", category: "Кардіохірургія", hint: "Пункція порожнини серцевої сорочки для видалення рідини при тампонаді" },
+            { word: "Хвороба Вільсона-Коновалова", level: "expert", category: "Гепатологія", hint: "Порушення метаболізму міді з кільцями Кайзера-Флейшера на рогівці" },
+            { word: "Синдром Гієна-Барре", level: "expert", category: "Неврологія", hint: "Гостра аутоімунна запальна полірадикулоневропатія з висхідним паралічем" },
+            { word: "Хвороба Бехтерєва", level: "expert", category: "Ревматологія", hint: "Анкілозуючий спондилоартрит (зрощення суглобів хребта)" },
+            { word: "Порфірія", level: "expert", category: "Біохімія", hint: "Порушення синтезу гему з накопиченням порфіринів та фотодерматозом" },
+            { word: "Дивертикул Меккеля", level: "expert", category: "Хірургія", hint: "Вроджене випинання стінки клубової кишки (залишок жовткового протоку)" },
+            { word: "Синдром Кавасакі", level: "expert", category: "Педіатрія", hint: "Гострий системний васкуліт у дітей із «малиновим язиком» та аневризмами коронарних артерій" },
+            { word: "Акромегалія", level: "expert", category: "Ендокринологія", hint: "Надмірна продукція соматотропіну після закриття зон росту кісток" },
+            { word: "Тетрада Фалло", level: "expert", category: "Кардіологія", hint: "Комбінована вроджена «синя» вада серця з чотирьох компонентів" },
+            { word: "Синдром Рейно", level: "expert", category: "Ревматологія", hint: "Нападоподібний спазм судин пальців рук у відповідь на холод або стрес" },
+            { word: "Гліобластома", level: "expert", category: "Нейроонкологія", hint: "Найбільш агресивна первинна пухлина головного мозку (IV ступінь)" },
+            { word: "Хвороба Гіршпрунга", level: "expert", category: "Дитяча хірургія", hint: "Вроджена відсутність гангліонарних клітин (агангліоз) у стінці товстої кишки" },
+            { word: "Синдром Іценка-Кушинга", level: "expert", category: "Ендокринологія", hint: "Гіперкортицизм, що проявляється місяцеподібним обличчям та стріями" },
+            { word: "Ехінококоз", level: "expert", category: "Паразитологія", hint: "Гельмінтоз із утворенням паразитарних кіст переважно в печінці та легенях" },
+            { word: "Синдром Вольфа-Паркінсона-Уайта", level: "expert", category: "Кардіологія", hint: "Наявність додаткового пучка Кента між передсердями та шлуночками (WPW)" },
+            { word: "Кріоглобулінемія", level: "expert", category: "Імунологія", hint: "Наявність у сироватці білків, що випадають в осад при температурі нижче 37°C" },
+            { word: "ДВС-синдром", level: "expert", category: "Гематологія", hint: "Дисеміноване внутрішньосудинне згортання з виснаженням факторів коагуляції" },
+            { word: "Хвороба Хашимото", level: "expert", category: "Ендокринологія", hint: "Хронічний аутоімунний тиреоїдит, часта причина гіпотиреозу" },
+            { word: "Синдром Золлінгера-Еллісона", level: "expert", category: "Гастроентерологія", hint: "Гастринома підшлункової залози, що викликає множинні рефрактерні виразки" },
+            { word: "Амілоїдоз", level: "expert", category: "Патоморфологія", hint: "Позаклітинне відкладення нерозчинного фібрилярного білка в органах" },
+            { word: "Пемфігус", level: "expert", category: "Дерматологія", hint: "Пухирчатка — важке аутоімунне бульозне ураження шкіри та слизових" },
+            { word: "Синдром Меллорі-Вейсса", level: "expert", category: "Хірургія", hint: "Поздовжні розриви слизової кардіального відділу шлунка після блювання" },
+            { word: "Фенілкетонурія", level: "expert", category: "Генетика", hint: "Спадковий дефект ферменту, що перетворює фенілаланін на тирозин" },
+            { word: "Хвороба Шегрена", level: "expert", category: "Ревматологія", hint: "Аутоімунне ураження слізних та слинних залоз («сухий синдром»)" },
+            { word: "Синдром Лайєлла", level: "expert", category: "Дерматологія", hint: "Токсичний епідермальний некроліз як важка реакція на медикаменти" },
+            { word: "Гіперпаратиреоз", level: "expert", category: "Ендокринологія", hint: "Надлишок паратгормону, що призводить до гіперкальціємії та резорбції кісток" },
+            { word: "Синдром Бадда-Кіарі", level: "expert", category: "Гепатологія", hint: "Тромбоз печінкових вен із розвитком портальної гіпертензії" },
+            { word: "Поліцитемія вера", level: "expert", category: "Гематологія", hint: "Хронічний мієлопроліферативний процес із надмірним утворенням еритроцитів" },
+            { word: "Хвороба Меньєра", level: "expert", category: "Отоларингологія", hint: "Напади системного запаморочення, шуму у вухах та зниження слуху" },
+            { word: "Атрезія стравоходу", level: "expert", category: "Неонатологія", hint: "Вроджена вада, при якій стравохід закінчується сліпо" },
+            { word: "Синдром Картагенера", level: "expert", category: "Пульмонологія", hint: "Тріада: зворотне розташування органів, бронхоектази та синусит" },
+            { word: "Рабдоміоліз", level: "expert", category: "Нефрологія", hint: "Руйнування поперечносмугастих м'язів із виходом міоглобіну та ризиком ГНН" },
+            { word: "Синдром Бругада", level: "expert", category: "Кардіологія", hint: "Спадкова каналопатія серця з високим ризиком раптової серцевої смерті" },
+            { word: "Нефротичний синдром", level: "expert", category: "Нефрологія", hint: "Масивна протеїнурія, гіпоальбумінемія, гіперліпідемія та генералізовані набряки" },
+            { word: "Склеродермія", level: "expert", category: "Ревматологія", hint: "Прогресуючий фіброз шкіри та внутрішніх органів" },
+            { word: "Хвороба Пейджета", level: "expert", category: "Ортопедія", hint: "Деформуючий остеїт із порушенням ремоделювання кісткової тканини" },
+            { word: "Синдром Лінча", level: "expert", category: "Онкогенетика", hint: "Спадковий неполіпозний колоректальний рак" },
+            { word: "Гранулематоз Вегенера", level: "expert", category: "Ревматологія", hint: "Некротизуючий васкуліт із ураженням дихальних шляхів та нирок" },
+            { word: "Хвороба Аддісона", level: "expert", category: "Ендокринологія", hint: "Хронічна первинна недостатність кори наднирників («бронзова хвороба»)" },
+            { word: "Синдром Тернера", level: "expert", category: "Генетика", hint: "Хромосомна аномалія у жінок із моносомією за Х-хромосомою (45,X)" },
+            { word: "Синдром Клайнфельтера", level: "expert", category: "Генетика", hint: "Наявність зайвої Х-хромосоми у чоловіків (47,XXY)" },
+            { word: "Аміотрофічний бічний склероз", level: "expert", category: "Неврологія", hint: "Прогресуюча дегенерація верхніх і нижніх мотонейронів (БАС)" },
+            { word: "Синдром Елерса-Данлоса", level: "expert", category: "Генетика", hint: "Спадкова дисплазія сполучної тканини з гіпереластичністю шкіри та суглобів" },
+            { word: "Хвороба Гоше", level: "expert", category: "Генетика", hint: "Лізосомна хвороба накопичення глюкоцереброзиду" },
+            { word: "Синдром Стівенса-Джонсона", level: "expert", category: "Дерматологія", hint: "Важка бульозно-некротична алергічна реакція на ліки" },
+            { word: "Гіпертрофічна кардіоміопатія", level: "expert", category: "Кардіологія", hint: "Асиметричне потовщення стінки лівого шлуночка серця" },
+            { word: "Синдром Ретта", level: "expert", category: "Неврологія", hint: "Х-зчеплене нейророзвиткове порушення, що вражає переважно дівчаток" },
+            { word: "Хвороба Кастлемана", level: "expert", category: "Гематологія", hint: "Рідкісне лімфопроліферативне захворювання з гіперплазією лімфовузлів" },
+            { word: "Синдром Гудпасчера", level: "expert", category: "Нефрологія", hint: "Аутоімунне ураження базальних мембран клубочків нирок та альвеол легень" },
+            { word: "Акантамебний кератит", level: "expert", category: "Офтальмологія", hint: "Важке паразитарне ураження рогівки, часто у носіїв контактних лінз" },
+            { word: "Синдром Ашермана", level: "expert", category: "Гінекологія", hint: "Утворення внутрішньоматкових синехій (зрощень) після втручань" },
+            { word: "Хвороба Такаясу", level: "expert", category: "Ревматологія", hint: "Неспецифічний аортоартеріїт («хвороба відсутності пульсу»)" },
+            { word: "Синдром Конна", level: "expert", category: "Ендокринологія", hint: "Первинний гіперальдостеронізм внаслідок аденоми наднирника" },
+            { word: "Псевдомембранозний коліт", level: "expert", category: "Інфекції", hint: "Важке ураження кишечника, викликане Clostridioides difficile після антибіотиків" },
+            { word: "Синдром Шихана", level: "expert", category: "Ендокринологія", hint: "Післяпологовий інфаркт та некроз гіпофіза внаслідок масивної крововтрати" },
+            { word: "Хвороба Уіппла", level: "expert", category: "Гастроентерологія", hint: "Рідкісна системна бактеріальна інфекція з мальабсорбцією та артралгіями" },
+            { word: "Синдром Жильбера", level: "expert", category: "Гепатологія", hint: "Спадкова доброякісна непряма гіпербілірубінемія" },
+            { word: "Тромбоцитопенічна пурпура", level: "expert", category: "Гематологія", hint: "Аутоімунне руйнування тромбоцитів із геморагічним синдромом (хвороба Верльгофа)" },
+            { word: "Синдром Мебіуса", level: "expert", category: "Неврологія", hint: "Вроджений параліч лицевого та відвідного черепних нервів" },
+            { word: "Хвороба Фабрі", level: "expert", category: "Генетика", hint: "Спадковий дефіцит альфа-галактозидази А з накопиченням глікосфінголіпідів" },
+            { word: "Синдром ДиДжорджі", level: "expert", category: "Імунологія", hint: "Мікроделеція 22q11.2 з гіпоплазією тимуса, паращитоподібних залоз та вадами серця" },
+            { word: "Ангіоміоліпома", level: "expert", category: "Урологія", hint: "Доброякісна пухлина нирки з судин, гладких м'язів та жирової тканини" },
+            { word: "Синдром Пейтца-Єгерса", level: "expert", category: "Гастроентерологія", hint: "Гамартомні поліпи ШКТ у поєднанні з пігментацією губ та слизової рота" },
+            { word: "Гіпергомоцистеїнемія", level: "expert", category: "Біохімія", hint: "Підвищення рівня сірковмісної амінокислоти в крові з високим ризиком тромбозів" },
+            { word: "Синдром Вермера", level: "expert", category: "Ендокринологія", hint: "Множинна ендокринна неоплазія 1-го типу (МЕН-1: паращитоподібні, підшлункова, гіпофіз)" },
+            { word: "Хвороба Боуена", level: "expert", category: "Онкодерматологія", hint: "Внутрішньоепідермальний плоскоклітинний рак шкіри (carcinoma in situ)" },
+            { word: "Симптом Ровзінга", level: "expert", category: "Хірургія", hint: "Біль у правій здухвинній ділянці при поштовхоподібній пальпації лівої здухвинної ділянки" },
+            { word: "Симптом Ортнера", level: "expert", category: "Хірургія", hint: "Болісність при легкому постукуванні ребром долоні по правій реберній дузі при холециститі" },
+            { word: "Симптом Мерфі", level: "expert", category: "Хірургія", hint: "Переривання вдиху через різкий біль при пальпації в точці жовчного міхура" },
+            { word: "Симптом Пастернацького", level: "expert", category: "Урологія", hint: "Болісність при постукуванні в поперековій ділянці при патології нирок" },
+            { word: "Симптом Керніга", level: "expert", category: "Неврологія", hint: "Менінгеальний знак: неможливість розігнути ногу в колінному суглобі, зігнуту під прямим кутом" },
+            { word: "Симптом Брудзінського", level: "expert", category: "Неврологія", hint: "Мимовільне згинання ніг при пасивному нахилі голови до грудей при менінгіті" },
+            { word: "Рефлекс Бабінського", level: "expert", category: "Неврологія", hint: "Патологічне розгинання великого пальця стопи при штриховому подразненні підошви" },
+            { word: "Тріада Шарко", level: "expert", category: "Хірургія", hint: "Жовтяниця, лихоманка з ознобом та біль у правому підребер'ї при гострому холангіті" },
+            { word: "Пентада Рейнольда", level: "expert", category: "Хірургія", hint: "Тріада Шарко плюс септичний шок та порушення свідомості при гнійному холангіті" },
+            { word: "Тріада Вірхова", level: "expert", category: "Патофізіологія", hint: "Три фактори тромбоутворення: пошкодження судинної стінки, сповільнення кровотоку та гіперкоагуляція" },
+            { word: "Тріада Бека", level: "expert", category: "Кардіохірургія", hint: "Гіпотонія, набухання шийних вен та глухість серцевих тонів при тампонаді серця" },
+            { word: "Тріада Кушинга", level: "expert", category: "Нейрохірургія", hint: "Артеріальна гіпертензія, брадикардія та порушення дихання при підвищенні внутрішньочерепного тиску" },
+            { word: "Синдром Лериша", level: "expert", category: "Судинна хірургія", hint: "Хронічна оклюзія біфуркації черевної аорти та здухвинних артерій" },
+            { word: "Хвороба Бюргера", level: "expert", category: "Судинна хірургія", hint: "Облітеруючий тромбангіїт судин кінцівок, тісно пов'язаний із курінням" },
+            { word: "Синдром Стілла", level: "expert", category: "Ревматологія", hint: "Рідкісне системне запальне захворювання з гектичною лихоманкою, артритом та висипом" },
+            { word: "Дерматоміозит", level: "expert", category: "Ревматологія", hint: "Системне запальне ураження скелетної мускулатури та шкіри (геліотропний висип)" },
+            { word: "Вузликовий поліартеріїт", level: "expert", category: "Ревматологія", hint: "Некротизуючий васкуліт артерій середнього та дрібного калібру з мікроаневризмами" },
+            { word: "Синдром Чарга-Стросса", level: "expert", category: "Ревматологія", hint: "Еозинофільний гранулематоз із поліангіїтом та бронхіальною астмою" },
+            { word: "Хвороба Девіка", level: "expert", category: "Неврологія", hint: "Оптикомієліт — аутоімунне ураження зорових нервів та спинного мозку" },
+            { word: "Синдром Толоса-Ханта", level: "expert", category: "Неврологія", hint: "Болюча офтальмоплегія внаслідок гранулематозного запалення кавернозного синуса" },
+            { word: "Синдром Горнера", level: "expert", category: "Неврологія", hint: "Птоз, міоз та енофтальм через ураження симпатичної іннервації ока" },
+            { word: "Синдром Валленберга-Захарченка", level: "expert", category: "Неврологія", hint: "Латеральний медулярний синдром при інфаркті довгастого мозку" },
+            { word: "Хвороба Гентінгтона", level: "expert", category: "Генетика", hint: "Аутосомно-домінантне нейродегенеративне захворювання з хореєю та деменцією" },
+            { word: "Атаксія Фрідрейха", level: "expert", category: "Генетика", hint: "Спадкова спіноцеребелярна дегенерація з кардіоміопатією та деформацією стопи" },
+            { word: "Хвороба Шарко-Марі-Тута", level: "expert", category: "Неврологія", hint: "Спадкова моторно-сенсорна нейропатія з атрофією м'язів гомілок («ноги лелеки»)" },
+            { word: "Синдром Арнольда-Кіарі", level: "expert", category: "Нейрохірургія", hint: "Опущення мигдаликів мозочка у великий потиличний отвір" },
+            { word: "Сирингомієлія", level: "expert", category: "Неврологія", hint: "Утворення поздовжніх порожнин у спинному мозку з дисоційованим розладом чутливості" },
+            { word: "Каракулевий синдром", level: "expert", category: "Дерматологія", hint: "Синдром Вуллі — рідкісна спадкова аномалія структури волосся" },
+            { word: "Синдром Мюнхгаузена", level: "expert", category: "Психіатрія", hint: "Симулятивний розлад, при якому людина штучно викликає у себе симптоми хвороб" },
+            { word: "Синдром Котара", level: "expert", category: "Психіатрія", hint: "Нігілістично-іпохондричний маячний синдром («синдром живого мерця»)" },
+            { word: "Синдром Капгра", level: "expert", category: "Психіатрія", hint: "Маячня двійника — переконання, що близьку людину підмінили самозванцем" },
+            { word: "Синдром Туретта", level: "expert", category: "Неврологія", hint: "Нейророзвитковий розлад із множинними моторними та вокальними тиками" },
+            { word: "Нарколепсія", level: "expert", category: "Неврологія", hint: "Захворювання нервової системи з нападами непереборної денної сонливості та катаплексією" },
+            { word: "Кататонія", level: "expert", category: "Психіатрія", hint: "Психомоторний синдром зі ступором, восковою гнучкістю або хаотичним збудженням" },
+            { word: "Синдром Корсакова", level: "expert", category: "Психіатрія", hint: "Амнестичний розлад із конфабуляціями, часто внаслідок дефіциту вітаміну B1" },
+            { word: "Енцефалопатія Верніке", level: "expert", category: "Неврологія", hint: "Гостре ураження середнього мозку та таламуса через дефіцит тіаміну" },
+            { word: "Мультиформна гліобластома", level: "expert", category: "Нейроонкологія", hint: "Високозлоякісна астроцитарна пухлина головного мозку" },
+            { word: "Менінгіома", level: "expert", category: "Нейрохірургія", hint: "Пухлина, що росте з клітин павутинної мозкової оболонки" },
+            { word: "Краніофарингіома", level: "expert", category: "Нейрохірургія", hint: "Доброякісна ембріональна пухлина селярної ділянки мозку" },
+            { word: "Шваннома", level: "expert", category: "Нейрохірургія", hint: "Невринома — доброякісна пухлина з мієлінової оболонки черепних чи периферичних нервів" },
+            { word: "Синдром Ейзенменгера", level: "expert", category: "Кардіологія", hint: "Розвиток високої легеневої гіпертензії зі зміною напрямку скидання крові при вадах серця" },
+            { word: "Аномалія Ебштейна", level: "expert", category: "Кардіологія", hint: "Вроджена вада серця зі зміщенням стулок тристулкового клапана в порожнину правого шлуночка" },
+            { word: "Коарктація аорти", level: "expert", category: "Кардіохірургія", hint: "Вроджене сегментарне звуження просвіту аорти, зазвичай у ділянці перешийка" },
+            { word: "Синдром Такоцубо", level: "expert", category: "Кардіологія", hint: "Стресова кардіоміопатія («синдром розбитого серця») з балоноподібним розширенням верхівки" },
+            { word: "Синдром Дресслера", level: "expert", category: "Кардіологія", hint: "Постінфарктний аутоімунний перикардит, плеврит та пневмоніт" },
+            { word: "Синдром Бланд-Уайта-Гарланда", level: "expert", category: "Кардіологія", hint: "Вроджене відходження лівої коронарної артерії від легеневого стовбура" },
+            { word: "Хвороба Кавасакі", level: "expert", category: "Педіатрія", hint: "Гострий некротизуючий васкуліт із ураженням вінцевих артерій у дітей" },
+            { word: "Синдром Алажілля", level: "expert", category: "Гепатологія", hint: "Генетичний синдром із гіпоплазією внутрішньопечінкових жовчних проток" },
+            { word: "Синдром Кріглера-Найяра", level: "expert", category: "Гепатологія", hint: "Важка спадкова злоякісна некон'югована гіпербілірубінемія у немовлят" },
+            { word: "Синдром Дабіна-Джонсона", level: "expert", category: "Гепатологія", hint: "Спадкова пігментна гепатопатія з порушенням екскреції прямого білірубіну («чорна печінка»)" },
+            { word: "Первинний біліарний холангіт", level: "expert", category: "Гепатологія", hint: "Аутоімунне гранулематозне руйнування дрібних внутрішньопечінкових жовчних проток" },
+            { word: "Первинний склерозуючий холангіт", level: "expert", category: "Гепатологія", hint: "Хронічне прогресуюче фіброзуюче запалення жовчних проток із симптомом «намиста»" },
+            { word: "Хвороба Менетріє", level: "expert", category: "Гастроентерологія", hint: "Гігантський гіпертрофічний гастрит із величезними складками слизової та втратою білка" },
+            { word: "Целіакія", level: "expert", category: "Гастроентерологія", hint: "Глютенова ентеропатія — аутоімунна атрофія ворсинок тонкої кишки при вживанні глютену" },
+            { word: "Тропічна спру", level: "expert", category: "Гастроентерологія", hint: "Хронічне захворювання тонкої кишки з синдромом мальабсорбції та мегалобластною анемією" },
+            { word: "Синдром Плюммера-Вінсона", level: "expert", category: "Гастроентерологія", hint: "Тріада: залізодефіцитна анемія, дисфагія через перетинки стравоходу та глосит" },
+            { word: "Синдром Пейтца-Єгерса", level: "expert", category: "Онкогенетика", hint: "Спадковий поліпоз ШКТ із меланіновою пігментацією навколо рота" },
+            { word: "Синдром Гарднера", level: "expert", category: "Онкогенетика", hint: "Сімейний аденоматозний поліпоз товстої кишки в поєднанні з остеомами та пухлинами м'яких тканин" },
+            { word: "Синдром Турко", level: "expert", category: "Онкогенетика", hint: "Поєднання сімейного поліпозу кишечника з первинними пухлинами ЦНС" },
+            { word: "Синдром Барттера", level: "expert", category: "Нефрологія", hint: "Спадкова тубулопатія з гіпокаліємією, метаболічним алкалозом та гіперальдостеронізмом" },
+            { word: "Синдром Фанконі", level: "expert", category: "Нефрологія", hint: "Генералізоване порушення реабсорбції в проксимальних ниркових канальцях" },
+            { word: "Синдром Альпорта", level: "expert", category: "Нефрологія", hint: "Спадковий нефрит у поєднанні з нейросенсорною глухотою та патологією очей" },
+            { word: "Хвороба Берже", level: "expert", category: "Нефрологія", hint: "IgA-нефропатія — найпоширеніший первинний гломерулонефрит із епізодами макрогематурії" },
+            { word: "Гемолітико-уремічний синдром", level: "expert", category: "Нефрологія", hint: "Тріада: мікроангіопатична гемолітична анемія, тромбоцитопенія та гостре ураження нирок (ГУС)" },
+            { word: "Хвороба Мошкович", level: "expert", category: "Гематологія", hint: "Тромботична тромбоцитопенічна пурпура з дефіцитом металопротеази ADAMTS13" },
+            { word: "Пароксизмальна нічна гемоглобінурія", level: "expert", category: "Гематологія", hint: "Набуте клональне захворювання стовбурових клітин крові з внутрішньосудинним гемолізом (хвороба Маркіафави-Мікелі)" },
+            { word: "Анемія Фанконі", level: "expert", category: "Гематологія", hint: "Спадкова апластична анемія з хромосомною нестабільністю та вадами розвитку" },
+            { word: "Таласемія", level: "expert", category: "Гематологія", hint: "Спадкова гемоглобінопатія з порушенням синтезу альфа- або бета-ланцюгів глобіну" },
+            { word: "Серповидноклітинна анемія", level: "expert", category: "Гематологія", hint: "Мутація гемоглобіну S, через яку еритроцити набувають форми півмісяця" },
+            { word: "Хвороба Вальденстрема", level: "expert", category: "Онкогематологія", hint: "Макроглобулінемія — лімфоплазмоцитарна лімфома з гіперпродукцією моноклонального IgM" },
+            { word: "Множинна мієлома", level: "expert", category: "Онкогематологія", hint: "Хвороба Рустицького-Калера — злоякісна пухлина плазматичних клітин із руйнуванням кісток" },
+            { word: "Саркома Капоші", level: "expert", category: "Онкологія", hint: "Множинні злоякісні судинні новоутворення шкіри та внутрішніх органів, асоційовані з HHV-8" },
+            { word: "Саркома Юїнга", level: "expert", category: "Онкологія", hint: "Високозлоякісна пухлина кісткового скелета, що вражає переважно дітей та підлітків" },
+            { word: "Нефробластома", level: "expert", category: "Дитяча онкологія", hint: "Пухлина Вільмса — високозлоякісна ембріональна пухлина нирки у дітей" },
+            { word: "Ретинобластома", level: "expert", category: "Офтальмоонкологія", hint: "Злоякісна пухлина сітківки ока, що виникає переважно в ранньому дитячому віці" },
+            { word: "Холангиокарцинома", level: "expert", category: "Онкологія", hint: "Пухлина Клацкіна — злоякісне новоутворення з епітелію жовчних проток" },
+            { word: "Інсулінома", level: "expert", category: "Ендокринологія", hint: "Гормонально активна пухлина бета-клітин підшлункової залози з тріадою Віппла" },
+            { word: "Глюкагонома", level: "expert", category: "Ендокринологія", hint: "Пухлина альфа-клітин підшлункової залози з мігруючою некролітичною еритемою" },
+            { word: "Соматостатинома", level: "expert", category: "Ендокринологія", hint: "Рідкісна нейроендокринна пухлина, що викликає діабет, холелітіаз та стеаторею" },
+            { word: "Синдром Нельсона", level: "expert", category: "Ендокринологія", hint: "Швидкий ріст кортикотропіноми гіпофіза та гіперпігментація після двобічної адреналектомії" },
+            { word: "Аутоімунний полігландулярний синдром", level: "expert", category: "Ендокринологія", hint: "Одночасне аутоімунне ураження кількох ендокринних залоз (синдром Шмідта)" },
+            { word: "Синдром Шихана", level: "expert", category: "Ендокринологія", hint: "Післяпологовий гіпопітуїтаризм внаслідок ішемічного некрозу аденогіпофіза" },
+            { word: "Нецукровий діабет", level: "expert", category: "Ендокринологія", hint: "Порушення концентраційної здатності нирок через дефіцит вазопресину (АДГ)" },
+            { word: "Синдром Пархона", level: "expert", category: "Ендокринологія", hint: "Синдром неадекватної секреції антидіуретичного гормону з важкою гіпонатріємією" },
+            { word: "Гіпопаратиреоз", level: "expert", category: "Ендокринологія", hint: "Дефіцит паратгормону з гіпокальціємією та тетанією (симптоми Хвостека і Труссо)" },
+            { word: "Псевдогіпопаратиреоз", level: "expert", category: "Генетика", hint: "Спадкова остеодистрофія Олбрайта — нечутливість рецепторів нирок і кісток до паратгормону" },
+            { word: "Мукополісахаридоз", level: "expert", category: "Генетика", hint: "Синдром Гурлер — спадкова лізосомна хвороба накопичення глікозаміногліканів" },
+            { word: "Хвороба Тея-Сакса", level: "expert", category: "Генетика", hint: "Спадковий гангліозидоз із прогресуючою дегенерацією ЦНС та симптомом «вишневої кісточки»" },
+            { word: "Хвороба Німанна-Піка", level: "expert", category: "Генетика", hint: "Спадковий сфінгомієліноз із гепатоспленомегалією та ураженням нервової системи" },
+            { word: "Хвороба Помпе", level: "expert", category: "Генетика", hint: "Глікогеноз II типу — дефіцит кислої мальтази з кардіомегалією та м'язовою слабкістю" },
+            { word: "Хвороба Мак-Ардла", level: "expert", category: "Генетика", hint: "Глікогеноз V типу — дефіцит м'язової глікогенфосфорилази з феноменом «другого дихання»" },
+            { word: "Галактоземія", level: "expert", category: "Генетика", hint: "Спадкове порушення вуглеводного обміну з непереносимістю молочного цукру галактози" },
+            { word: "Алкаптонурія", level: "expert", category: "Генетика", hint: "Спадковий дефіцит оксидази гомогентизинової кислоти з потемнінням сечі та охронозом" },
+            { word: "Гомоцистинурія", level: "expert", category: "Генетика", hint: "Спадкове порушення обміну метіоніну з ектопією кришталика та тромбоемболіями" },
+            { word: "Синдром Леша-Ніхана", level: "expert", category: "Генетика", hint: "Х-зчеплене порушення обміну пуринів із гіперурикемією та аутоагресією" },
+            { word: "Пігментна ксеродерма", level: "expert", category: "Генетика", hint: "Спадковий дефект репарації ДНК з екстремальною чутливістю шкіри до ультрафіолету" },
+            { word: "Атаксія-телеангіектазія", level: "expert", category: "Імунологія", hint: "Синдром Луї-Бар — первинний імунодефіцит із мозочковою атаксією та судинними зірочками" },
+            { word: "Синдром Віскотта-Олдріча", level: "expert", category: "Імунологія", hint: "Х-зчеплена тріада: імунодефіцит, екзема та мікротромбоцитопенія" },
+            { word: "Синдром Чедіака-Хігасі", level: "expert", category: "Імунологія", hint: "Рідкісний первинний імунодефіцит із гігантськими гранулами в лейкоцитах та частковим альбінізмом" },
+            { word: "Хронічна гранулематозна хвороба", level: "expert", category: "Імунологія", hint: "Дефект НАДФН-оксидази фагоцитів, через який вони не здатні вбивати каталазопозитивні бактерії" },
+            { word: "Спадковий ангіоневротичний набряк", level: "expert", category: "Імунологія", hint: "Дефіцит С1-інгібітора естерази системи комплементу з рецидивуючими набряками" },
+            { word: "Синдром Стівена-Джонсона", level: "expert", category: "Дерматологія", hint: "Гострий токсико-алергічний епідермоліз із ураженням слизових оболонок" },
+            { word: "Бульозний пемфігоїд", level: "expert", category: "Дерматологія", hint: "Аутоімунне субепідермальне пухирне захворювання шкіри у людей похилого віку" },
+            { word: "Герпетиформний дерматит Дюрінга", level: "expert", category: "Дерматологія", hint: "Хронічний рецидивуючий поліморфний висип, асоційований із глютеновою ентеропатією" },
+            { word: "Вузлувата еритема", level: "expert", category: "Дерматологія", hint: "Запалення підшкірної жирової клітковини з болючими червоними вузлами на гомілках" },
+            { word: "Гангренозна піодермія", level: "expert", category: "Дерматологія", hint: "Рідкісний нейтрофільний дерматоз зі швидко прогресуючими болючими виразками" },
+            { word: "Акантокератодермія", level: "expert", category: "Онкодерматологія", hint: "Чорний акантоз — гіперпігментація та папіломатоз складок шкіри як маркер інсулінорезистентності чи раку" },
+            { word: "Хвороба Рандю-Ослера-Вебера", level: "expert", category: "Генетика", hint: "Спадкова геморагічна телеангіектазія з рецидивуючими кровотечами та артеріовенозними мальформаціями" },
+            { word: "Хвороба Фон Віллебранда", level: "expert", category: "Гематологія", hint: "Найпоширеніша спадкова коагулопатія внаслідок дефіциту або дисфункції фактора Віллебранда" },
+            { word: "Синдром Бернара-Сульє", level: "expert", category: "Гематологія", hint: "Спадкова тромбоцитопатія з гігантськими тромбоцитами та порушенням їхньої адгезії" },
+            { word: "Тромбастенія Гланцмана", level: "expert", category: "Гематологія", hint: "Спадковий дефект глікопротеїну IIb/IIIa тромбоцитів із порушенням їхньої агрегації" },
+            { word: "Антифосфоліпідний синдром", level: "expert", category: "Ревматологія", hint: "Аутоімунна тромбофілія з рецидивуючими венозними й артеріальними тромбозами та звичним невиношуванням" },
+            { word: "Синдром Фелті", level: "expert", category: "Ревматологія", hint: "Важка форма ревматоїдного артриту зі спленомегалією та нейтропенією" },
+            { word: "Синдром Рейтера", level: "expert", category: "Ревматологія", hint: "Реактивний артрит із класичною тріадою: уретрит, кон'юнктивіт та артрит" },
+            { word: "Ревматична поліміалгія", level: "expert", category: "Ревматологія", hint: "Запальне захворювання літніх людей із болем і скутістю в плечовому та тазовому поясах" },
+            { word: "Гігантоклітинний артеріїт", level: "expert", category: "Ревматологія", hint: "Хвороба Хортона — скроневий артеріїт із ризиком незворотної сліпоти" },
+            { word: "Синдром Когана", level: "expert", category: "Ревматологія", hint: "Рідкісне аутоімунне поєднання інтерстиціального кератиту та вестибулоаудиторної дисфункції" },
+            { word: "Хвороба Бехчета", level: "expert", category: "Ревматологія", hint: "Системний васкуліт із рецидивуючими афтозними виразками рота, геніталій та увеїтом" },
+            { word: "Рецидивуючий поліхондрит", level: "expert", category: "Ревматологія", hint: "Аутоімунне запалення та руйнування хрящових структур вушних раковин, носа та трахеї" },
+            { word: "Остеопетроз", level: "expert", category: "Генетика", hint: "«Мармурова хвороба» — спадкове порушення функції остеокластів із надмірним ущільненням кісток" },
+            { word: "Недосконалий остеогенез", level: "expert", category: "Генетика", hint: "Хвороба «кришталевої людини» — спадкова ламкість кісток через дефект колагену I типу" },
+            { word: "Ахондроплазія", level: "expert", category: "Генетика", hint: "Спадкове порушення ендохондрального окостеніння, найчастіша причина диспропорційної низькорослості" },
+            { word: "Фібродисплазія осифікуюча прогресуюча", level: "expert", category: "Генетика", hint: "Хвороба «другого скелета» — поступове перетворення м'язів та сухожиль на кісткову тканину" },
+            { word: "Хвороба Легга-Кальве-Пертеса", level: "expert", category: "Дитяча ортопедія", hint: "Асептичний остеохондропатічний некроз головки стегнової кістки у дітей" },
+            { word: "Хвороба Осгуда-Шлаттера", level: "expert", category: "Ортопедія", hint: "Остеохондропатія горбистості великогомілкової кістки у підлітків-спортсменів" },
+            { word: "Контрактура Дюпюїтрена", level: "expert", category: "Ортопедія", hint: "Рубцеве переродження долонного апоневрозу зі згинальною контрактурою пальців кисті" },
+            { word: "Синдром Тітце", level: "expert", category: "Ортопедія", hint: "Асептичне запалення реберних хрящів у місці їхнього прикріплення до грудини" },
+            { word: "Синдром Маркіафави-Біньямі", level: "expert", category: "Неврологія", hint: "Рідкісна демієлінізація та некроз мозолистого тіла головного мозку" },
+            { word: "Прогресуючий над'ядерний параліч", level: "expert", category: "Неврологія", hint: "Синдром Стіла-Річардсона-Ольшевського — атиповий паркінсонізм із паралічем вертикального погляду" },
+            { word: "Мультисистемна атрофія", level: "expert", category: "Неврологія", hint: "Прогресуюче нейродегенеративне захворювання з паркінсонізмом, мозочковою атаксією та вегетативною недостатністю" },
+            { word: "Синдром Леві-Руссі", level: "expert", category: "Неврологія", hint: "Спадкова арефлекторна дистазія — проміжна форма між хворобою Шарко-Марі-Тута та атаксією Фрідрейха" },
+            { word: "Епілепсія Кожевнікова", level: "expert", category: "Неврологія", hint: "Постійна парціальна епілепсія з безперервними локальними міоклонічними посмикуваннями" },
+            { word: "Синдром Веста", level: "expert", category: "Дитяча неврологія", hint: "Важка епілептична енцефалопатія немовлят із інфантильними спазмами та гіпсаритмією на ЕЕГ" },
+            { word: "Синдром Леннокса-Гасто", level: "expert", category: "Неврологія", hint: "Важка форма дитячої епілепсії з поліморфними нападами та затримкою психомоторного розвитку" },
+            { word: "Синдром Драве", level: "expert", category: "Генетика", hint: "Важка міоклонічна епілепсія немовлят, часто провокована підвищенням температури тіла" },
+            { word: "Туберозний склероз", level: "expert", category: "Генетика", hint: "Хвороба Бурневілля — факоматоз із утворенням доброякісних гамартом у мозку, шкірі, нирках і серці" },
+            { word: "Нейрофіброматоз Реклінгхаузена", level: "expert", category: "Генетика", hint: "Спадковий факоматоз із плямами кольору «кави з молоком» та множинними нейрофібромами" },
+            { word: "Синдром Штурге-Вебера", level: "expert", category: "Неврологія", hint: "Енцефалотригемінальний ангіоматоз із «винною плямою» на обличчі та лептоменінгеальною ангіомою" },
+            { word: "Хвороба Гіппеля-Ліндау", level: "expert", category: "Онкогенетика", hint: "Спадковий синдром із гемангіобластомами мозочка, сітківки та світлоклітинним раком нирки" },
+            { word: "Синдром Лі-Фраумені", level: "expert", category: "Онкогенетика", hint: "Спадкова мутація гена TP53 з надзвичайно високим ризиком множинних пухлин у молодому віці" },
+            { word: "Синдром Блума", level: "expert", category: "Генетика", hint: "Аутосомно-рецесивний синдром хромосомної нестабільності з низькорослістю та сонячною еритемою" },
+            { word: "Синдром Вернера", level: "expert", category: "Генетика", hint: "Прогерія дорослих — генетичний синдром прискореного передчасного старіння" },
+            { word: "Синдром Хатчінсона-Гілфорда", level: "expert", category: "Генетика", hint: "Дитяча прогерія — вкрай рідкісна мутація ламіну А зі стрімким старінням організму дитини" },
+            { word: "Синдром Ангельмана", level: "expert", category: "Генетика", hint: "Хромосомне порушення («синдром щасливої ляльки») із затримкою розвитку, атаксією та частим сміхом" },
+            { word: "Синдром Прадера-Віллі", level: "expert", category: "Генетика", hint: "Геномний імпринтинг 15-ї хромосоми з м'язовою гіпотонією немовлят та неконтрольованим апетитом (гіперфагією)" },
+            { word: "Синдром Вільямса", level: "expert", category: "Генетика", hint: "Мікроделеція 7-ї хромосоми («обличчя ельфа»), надстеноз аорти та підвищена товариськість" },
+            { word: "Синдром котячого крику", level: "expert", category: "Генетика", hint: "Синдром Лежена — делеція короткого плеча 5-ї хромосоми з характерним плачем немовляти" },
+            { word: "Синдром Едвардса", level: "expert", category: "Генетика", hint: "Трисомія за 18-ю хромосомою з множинними важкими вадами розвитку" },
+            { word: "Синдром Патау", level: "expert", category: "Генетика", hint: "Трисомія за 13-ю хромосомою з полідактилією, розщілиною губи та вадами мозку" },
+            { word: "Акродерматит ентеропатичний", level: "expert", category: "Генетика", hint: "Спадкове порушення всмоктування цинку в кишечнику з дерматитом, алопецією та діареєю" },
+            { word: "Хвороба Менкеса", level: "expert", category: "Генетика", hint: "«Хвороба кучерявого волосся» — Х-зчеплене порушення транспорту міді" },
+            { word: "Синдром Огілві", level: "expert", category: "Хірургія", hint: "Гостра псевдообструкція товстої кишки без механічної перешкоди" },
+            { word: "Синдром Міріззі", level: "expert", category: "Хірургія", hint: "Здавлення загальної печінкової протоки каменем, застряглим у шийці жовчного міхура" },
+            { word: "Синдром Бувере", level: "expert", category: "Хірургія", hint: "Висока кишкова непрохідність внаслідок міграції великого жовчного каменя в дванадцятипалу кишку" },
+            { word: "Синдром Бурхаве", level: "expert", category: "Торакальна хірургія", hint: "Спонтанний трансмуральний розрив усіх шарів стінки стравоходу при сильному блюванні" },
+            { word: "Синдром Ценкера", level: "expert", category: "Хірургія", hint: "Фарингоезофагеальний дивертикул у трикутнику Кілліана з регургітацією неперетравленої їжі" },
+            { word: "Хвороба Каролі", level: "expert", category: "Гепатологія", hint: "Вроджена сегментарна мішкоподібна дилатація внутрішньопечінкових жовчних проток" },
+            { word: "Синдром Пейтца-Турена", level: "expert", category: "Гастроентерологія", hint: "Спадковий лентигіноз слизових оболонок у поєднанні з гамартомами тонкої кишки" },
+            { word: "Інвагінація кишечника", level: "expert", category: "Дитяча хірургія", hint: "Входження однієї ділянки кишки в просвіт іншої з розвитком гострої кишкової непрохідності" },
+            { word: "Мезаденіт", level: "expert", category: "Хірургія", hint: "Неспецифічне запалення лімфатичних вузлів брижі кишечника, що імітує апендицит" },
+            { word: "Епіплоїт", level: "expert", category: "Хірургія", hint: "Запалення або перекрут жирового підвіска товстої кишки" },
+            { word: "Пневматоз кишечника", level: "expert", category: "Гастроентерологія", hint: "Утворення множинних газових кіст у підслизовому або субсерозному шарі стінки кишки" },
+            { word: "Амілоїдна кардіоміопатія", level: "expert", category: "Кардіологія", hint: "Рестриктивне ураження серця внаслідок інфільтрації міокарда білком амілоїдом" },
+            { word: "Ендоміокардіальний фіброз", level: "expert", category: "Кардіологія", hint: "Хвороба Девіса — тропічна рестриктивна кардіоміопатія з фіброзом верхівок шлуночків" },
+            { word: "Синдром подовженого інтервалу QT", level: "expert", category: "Кардіологія", hint: "Каналопатія серця зі схильністю до поліморфної шлуночкової тахікардії типу «пірует»" },
+            { word: "Синдром слабкості синусового вузла", level: "expert", category: "Кардіологія", hint: "Дисфункція головного водія ритму серця з чергуванням брадикардії та тахіаритмій" },
+            { word: "Синдром Фредеріка", level: "expert", category: "Кардіологія", hint: "Поєднання фібриляції або тріпотіння передсердь із повною атріовентрикулярною блокадою" },
+            { word: "Аортоартеріїт Такаясу", level: "expert", category: "Судинна хірургія", hint: "Гранулематозне запалення дуги аорти та її основних гілок у молодих жінок" },
+            { word: "Синдром грудного виходу", level: "expert", category: "Судинна хірургія", hint: "Компресія плечового сплетення та підключичних судин між ключицею і першим ребром" },
+            { word: "Синдром верхньої порожнистої вени", level: "expert", category: "Онкологія", hint: "Порушення венозного відтоку від голови, шиї та рук із набряком «комірця Стокса»" },
+            { word: "Синдром Бадда-Кіарі", level: "expert", category: "Гепатологія", hint: "Обструкція венозного відтоку з печінки на рівні печінкових вен або нижньої порожнистої вени" },
+            { word: "Хвороба Ослера", level: "expert", category: "Гематологія", hint: "Спадкова геморагічна телеангіектазія з артеріовенозними шунтами в легенях та печінці" },
+            { word: "Синдром Казабаха-Меррітта", level: "expert", category: "Гематологія", hint: "Поєднання гігантської судинної пухлини (гемангіоендотеліоми) з важкою тромбоцитопенією споживання" },
+            { word: "Гістіоцитоз з клітин Лангерганса", level: "expert", category: "Онкогематологія", hint: "Клональна проліферація дендритних клітин із утворенням гранульом у кістках, шкірі та легенях" },
+            { word: "Мастоцитоз", level: "expert", category: "Алергологія", hint: "Надмірне накопичення опасистих клітин у шкірі та внутрішніх органах із симптомом Дар'є" },
+            { word: "Альвеолярний протеїноз", level: "expert", category: "Пульмонологія", hint: "Рідкісне захворювання легень із накопиченням сурфактантних білків та ліпідів в альвеолах" },
+            { word: "Ідіопатичний легеневий фіброз", level: "expert", category: "Пульмонологія", hint: "Хронічна прогресуюча фіброзуюча інтерстиціальна пневмонія з картиною «стільникової легені»" },
+            { word: "Лімфангіолейоміоматоз", level: "expert", category: "Пульмонологія", hint: "Рідкісне кістозне ураження легень у жінок репродуктивного віку з рецидивуючим пневмотораксом" },
+            { word: "Бронхолегеневий аспергільоз", level: "expert", category: "Пульмонологія", hint: "Алергічна реакція на гриби роду Aspergillus у дихальних шляхах пацієнтів з астмою чи муковісцидозом" },
+            { word: "Синдром Мендельсона", level: "expert", category: "Анестезіологія", hint: "Хімічний пневмоніт внаслідок аспірації кислого вмісту шлунка під час наркозу" },
+            { word: "Злоякісна гіпертермія", level: "expert", category: "Анестезіологія", hint: "Фармакогенетичний гіперметаболічний криз скелетних м'язів у відповідь на інгаляційні анестетики" },
+            { word: "Серотоніновий синдром", level: "expert", category: "Токсикологія", hint: "Потенційно смертельна реакція надлишку серотоніну з гіпертермією, клонусом та збудженням" },
+            { word: "Злоякісний нейролептичний синдром", level: "expert", category: "Психіатрія", hint: "Важке ускладнення прийому антипсихотиків із м'язовою ригідністю, лихоманкою та вегетативною нестабільністю" }
+        ];
+
+        // Веселі медичні назви команд для швидкої зміни при подвійному тапі
+        const FUNNY_TEAM_NAMES = [
+            "Інтерни на каві",
+            "Нічне чергування",
+            "Скальпель і скотч",
+            "Без паніки, я лікар",
+            "Код Синій",
+            "Адреналін в крові",
+            "Почерк лікаря",
+            "Світила науки",
+            "Плацебо-ефект",
+            "Побічна дія",
+            "Клінічний випадок",
+            "Бригада 103",
+            "Доктор Хаус і Ко",
+            "Анатомія пристрасті",
+            "Стерильні руки",
+            "Діагноз по Google",
+            "Травмпункт №1",
+            "Нейрони на межі",
+            "Вітамінка С",
+            "Гіппократ не в курсі",
+            "Реанімація душі",
+            "Антибіотики широкого профілю"
+        ];
+
+        // Назви команд за замовчуванням для медичної тематики
+        const DEFAULT_TEAM_NAMES = [
+            "Інтерни на каві",
+            "Скальпель і скотч",
+            "Нічне чергування",
+            "Почерк лікаря"
+        ];
+
+        // Стан гри
+        let gameState = {
+            difficulty: 'basic',
+            teams: [
+                { id: 1, name: "Інтерни на каві", score: 0 },
+                { id: 2, name: "Скальпель і скотч", score: 0 }
+            ],
+            roundTime: 60,
+            winScore: 25,
+            penalty: 1,
+            enableLastWord: true,
+            currentTeamIndex: 0,
+            roundNumber: 1,
+            timeLeft: 60,
+            timerInterval: null,
+            isSoundEnabled: true,
+            wordDeck: [], // Попередньо перемішана колода для миттєвого отримання слів без лагів
+            currentWordObj: null,
+            roundWords: [], // { wordObj, guessed: boolean }
+            isLastWordPhase: false,
+            isAnimatingCard: false
+        };
+
+        // Попередньо згруповані пули слів за рівнями складності (кешується 1 раз при завантаженні)
+        const DICTIONARY_POOLS = {
+            basic: MEDICAL_DICTIONARY.filter(w => w.level === 'basic'),
+            clinical: MEDICAL_DICTIONARY.filter(w => w.level === 'clinical'),
+            expert: MEDICAL_DICTIONARY.filter(w => w.level === 'expert'),
+            mixed: MEDICAL_DICTIONARY
+        };
+
+        // Алгоритм Фішера-Єйтса для швидкого та чесного перемішування колоди O(N)
+        function buildShuffledDeck(diff) {
+            const source = DICTIONARY_POOLS[diff] || DICTIONARY_POOLS.mixed;
+            const deck = source.slice();
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = (Math.random() * (i + 1)) | 0;
+                const temp = deck[i];
+                deck[i] = deck[j];
+                deck[j] = temp;
+            }
+            return deck;
+        }
+
+        // Синтезатор звуку Tone.js
+        let synth = null;
+
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 0.3 }
+                }).toDestination();
+            }
+        }
+
+        function playSound(type) {
+            if (!gameState.isSoundEnabled) return;
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                initAudio();
+                if (!synth) return;
+
+                const now = Tone.now();
+                if (type === 'correct') {
+                    synth.triggerAttackRelease(["C5", "E5"], "16n", now);
+                } else if (type === 'skip') {
+                    synth.triggerAttackRelease(["Eb4", "C4"], "16n", now);
+                } else if (type === 'tick') {
+                    synth.triggerAttackRelease("A5", "32n", now, 0.3);
+                } else if (type === 'timeup') {
+                    synth.triggerAttackRelease(["G4", "Eb4", "C4"], "4n", now);
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n", now);
+                }
+            } catch (e) {
+                console.warn("Audio playback skipped:", e);
+            }
+        }
+
+        function toggleSound() {
+            gameState.isSoundEnabled = !gameState.isSoundEnabled;
+            document.getElementById('soundOnIcon').classList.toggle('hidden', !gameState.isSoundEnabled);
+            document.getElementById('soundOffIcon').classList.toggle('hidden', gameState.isSoundEnabled);
+        }
+
+        // Генерація випадкової веселої назви, якої ще немає в інших команд
+        function getRandomFunnyTeamName(excludeName) {
+            const existingNames = new Set(gameState.teams.map(t => t.name));
+            let candidates = FUNNY_TEAM_NAMES.filter(n => n !== excludeName && !existingNames.has(n));
+            if (candidates.length === 0) {
+                candidates = FUNNY_TEAM_NAMES.filter(n => n !== excludeName);
+            }
+            return candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        function randomizeTeamName(index) {
+            const currentName = gameState.teams[index].name;
+            const newName = getRandomFunnyTeamName(currentName);
+            gameState.teams[index].name = newName;
+            renderTeamsInputs();
+            playSound('tick');
+        }
+
+        // Ініціалізація UI налаштувань (з підтримкою подвійного тапу по інпуту/бейджy для зміни назви)
+        function renderTeamsInputs() {
+            const container = document.getElementById('teamsList');
+            container.innerHTML = '';
+
+            // Додаємо підказку про подвійний тап, якщо її ще немає
+            let hintEl = document.getElementById('doubleTapTeamHint');
+            if (!hintEl) {
+                hintEl = document.createElement('p');
+                hintEl.id = 'doubleTapTeamHint';
+                hintEl.className = 'text-xs text-slate-400 mb-2';
+                hintEl.textContent = '💡 Подвійний тап по назві команди або 🎲 — згенерувати веселу назву';
+                container.parentNode.insertBefore(hintEl, container);
+            }
+
+            gameState.teams.forEach((team, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2';
+                row.innerHTML = `
+                    <div class="w-8 h-10 rounded-xl bg-teal-100 text-teal-800 font-bold flex items-center justify-center text-sm shrink-0 select-none" title="Подвійний тап — змінити назву">
+                        ${index + 1}
+                    </div>
+                    <input type="text" 
+                           value="${escapeHtml(team.name)}" 
+                           onchange="updateTeamName(${index}, this.value)"
+                           placeholder="Назва команди ${index + 1}"
+                           maxlength="28"
+                           class="team-name-input w-full p-2.5 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 focus:outline-none focus:border-teal-500 transition">
+                    <button type="button" onclick="randomizeTeamName(${index})" class="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 transition shrink-0" title="Випадкова весела назва">
+                        🎲
+                    </button>
+                    ${gameState.teams.length > 2 ? `
+                        <button type="button" onclick="removeTeam(${index})" class="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition shrink-0" title="Видалити команду">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    ` : ''}
+                `;
+
+                // Обробка подвійного тапу (мобільні) та подвійного кліку (десктоп)
+                const inputEl = row.querySelector('.team-name-input');
+                let lastTapTime = 0;
+
+                inputEl.addEventListener('touchend', (e) => {
+                    const currentTime = new Date().getTime();
+                    const tapLength = currentTime - lastTapTime;
+                    if (tapLength < 350 && tapLength > 0) {
+                        e.preventDefault();
+                        randomizeTeamName(index);
+                    }
+                    lastTapTime = currentTime;
+                });
+
+                inputEl.addEventListener('dblclick', (e) => {
+                    e.preventDefault();
+                    randomizeTeamName(index);
+                });
+
+                container.appendChild(row);
+            });
+
+            const addBtn = document.getElementById('addTeamBtn');
+            addBtn.style.display = gameState.teams.length >= 4 ? 'none' : 'inline-block';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function updateTeamName(index, val) {
+            const trimmed = val.trim();
+            gameState.teams[index].name = trimmed || DEFAULT_TEAM_NAMES[index] || `Команда ${index + 1}`;
+        }
+
+        function addTeam() {
+            if (gameState.teams.length >= 4) return;
+            const nextIdx = gameState.teams.length;
+            gameState.teams.push({
+                id: Date.now(),
+                name: getRandomFunnyTeamName(''),
+                score: 0
+            });
+            renderTeamsInputs();
+        }
+
+        function removeTeam(index) {
+            if (gameState.teams.length <= 2) return;
+            gameState.teams.splice(index, 1);
+            renderTeamsInputs();
+        }
+
+        function selectDifficulty(diff) {
+            gameState.difficulty = diff;
+            const buttons = document.querySelectorAll('.diff-btn');
+            buttons.forEach(btn => {
+                const isSelected = btn.getAttribute('data-diff') === diff;
+                if (isSelected) {
+                    btn.className = 'diff-btn text-left p-3.5 rounded-2xl border-2 border-teal-500 bg-teal-50/70 transition-all shadow-sm';
+                } else {
+                    btn.className = 'diff-btn text-left p-3.5 rounded-2xl border-2 border-slate-200 hover:border-sky-300 bg-white transition-all';
+                }
+            });
+        }
+
+        // Перемикання екранів
+        function showScreen(screenId) {
+            const screens = ['setupScreen', 'preRoundScreen', 'activeRoundScreen', 'roundSummaryScreen', 'victoryScreen'];
+            screens.forEach(id => {
+                document.getElementById(id).classList.toggle('hidden', id !== screenId);
+            });
+        }
+
+        // Початок нової гри
+        function startGame() {
+            // Зберігаємо актуальні значення з полів
+            const inputs = document.querySelectorAll('#teamsList input');
+            inputs.forEach((inp, idx) => {
+                updateTeamName(idx, inp.value);
+            });
+
+            gameState.roundTime = parseInt(document.getElementById('roundTimeSelect').value, 10);
+            gameState.winScore = parseInt(document.getElementById('winScoreSelect').value, 10);
+            gameState.penalty = parseInt(document.getElementById('penaltySelect').value, 10);
+            gameState.enableLastWord = document.getElementById('lastWordRuleSelect').value === 'true';
+
+            gameState.teams.forEach(t => t.score = 0);
+            gameState.currentTeamIndex = 0;
+            gameState.roundNumber = 1;
+            // Формуємо перемішану колоду на всю партію — слова гарантовано не повторюються між командами
+            gameState.wordDeck = buildShuffledDeck(gameState.difficulty);
+
+            if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                Tone.start();
+            }
+
+            preparePreRoundScreen();
+        }
+
+        function preparePreRoundScreen() {
+            const currentTeam = gameState.teams[gameState.currentTeamIndex];
+            document.getElementById('roundNumberDisplay').textContent = gameState.roundNumber;
+            document.getElementById('targetScoreDisplay').textContent = gameState.winScore;
+            document.getElementById('currentTeamNameDisplay').textContent = currentTeam.name;
+
+            const sb = document.getElementById('scoreboardPreview');
+            sb.innerHTML = gameState.teams.map((t, idx) => `
+                <div class="flex items-center justify-between py-2 px-3 rounded-xl ${idx === gameState.currentTeamIndex ? 'bg-teal-100/80 border border-teal-300 font-bold text-teal-950' : 'bg-white text-slate-700'}">
+                    <span class="truncate pr-2">${escapeHtml(t.name)}</span>
+                    <span class="font-mono-timer font-extrabold text-base">${t.score} <span class="text-xs font-normal text-slate-400">/ ${gameState.winScore}</span></span>
+                </div>
+            `).join('');
+
+            showScreen('preRoundScreen');
+        }
+
+        // Отримання наступного унікального слова за O(1) без фільтрації масивів
+        function getNextWord() {
+            if (gameState.wordDeck.length === 0) {
+                gameState.wordDeck = buildShuffledDeck(gameState.difficulty);
+            }
+            return gameState.wordDeck.pop();
+        }
+
+        const DIFF_BADGE_STYLES = {
+            basic: { text: 'Базовий', cls: 'text-xs font-bold px-3 py-1 rounded-full bg-teal-100 text-teal-800' },
+            clinical: { text: 'Клінічний', cls: 'text-xs font-bold px-3 py-1 rounded-full bg-sky-100 text-sky-800' },
+            expert: { text: 'Експерт', cls: 'text-xs font-bold px-3 py-1 rounded-full bg-indigo-100 text-indigo-800' }
+        };
+
+        function displayCurrentWord(wordObj) {
+            gameState.currentWordObj = wordObj;
+            document.getElementById('currentWordText').textContent = wordObj.word;
+            document.getElementById('wordCategoryBadge').textContent = wordObj.category;
+
+            const badgeInfo = DIFF_BADGE_STYLES[wordObj.level] || DIFF_BADGE_STYLES.expert;
+            const diffBadge = document.getElementById('wordDifficultyBadge');
+            diffBadge.textContent = badgeInfo.text;
+            diffBadge.className = badgeInfo.cls;
+        }
+
+        // Запуск активного раунду
+        function beginRound() {
+            gameState.timeLeft = gameState.roundTime;
+            gameState.roundWords = [];
+            gameState.isLastWordPhase = false;
+            gameState.isAnimatingCard = false;
+
+            resetCardPosition(false);
+
+            const currentTeam = gameState.teams[gameState.currentTeamIndex];
+            document.getElementById('activeTeamLabel').textContent = currentTeam.name;
+            document.getElementById('skipPenaltyHint').textContent = gameState.penalty > 0 ? `-${gameState.penalty} бал` : 'Без штрафу';
+            document.getElementById('lastWordBanner').classList.add('hidden');
+            
+            updateRoundScoreUI();
+            updateTimerUI();
+
+            displayCurrentWord(getNextWord());
+            showScreen('activeRoundScreen');
+
+            clearInterval(gameState.timerInterval);
+            gameState.timerInterval = setInterval(() => {
+                gameState.timeLeft--;
+                updateTimerUI();
+
+                if (gameState.timeLeft <= 5 && gameState.timeLeft > 0) {
+                    playSound('tick');
+                }
+
+                if (gameState.timeLeft <= 0) {
+                    clearInterval(gameState.timerInterval);
+                    if (gameState.enableLastWord) {
+                        enterLastWordPhase();
+                    } else {
+                        playSound('timeup');
+                        showRoundSummary();
+                    }
+                }
+            }, 1000);
+        }
+
+        function updateTimerUI() {
+            const timerEl = document.getElementById('timerDisplay');
+            const mins = Math.floor(Math.max(0, gameState.timeLeft) / 60);
+            const secs = Math.max(0, gameState.timeLeft) % 60;
+            timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            if (gameState.timeLeft <= 10) {
+                timerEl.classList.add('timer-urgent');
+                timerEl.classList.remove('text-teal-600');
+            } else {
+                timerEl.classList.remove('timer-urgent');
+                timerEl.classList.add('text-teal-600');
+            }
+        }
+
+        function calculateCurrentRoundPoints() {
+            return gameState.roundWords.reduce((sum, item) => {
+                if (item.guessed) return sum + 1;
+                return sum - gameState.penalty;
+            }, 0);
+        }
+
+        function updateRoundScoreUI() {
+            const pts = calculateCurrentRoundPoints();
+            const badge = document.getElementById('roundScoreBadge');
+            badge.textContent = pts > 0 ? `+${pts}` : `${pts}`;
+            badge.className = `font-extrabold text-xl sm:text-2xl ${pts >= 0 ? 'text-teal-600' : 'text-rose-600'}`;
+        }
+
+        // Плавна анімація вильоту картки при кліку на підказку або свайпі (GPU translate3d)
+        function triggerSwipeAction(isGuessed) {
+            if (gameState.isAnimatingCard) return;
+            gameState.isAnimatingCard = true;
+
+            const card = document.getElementById('wordCardContainer');
+            const badge = document.getElementById('swipeOverlayBadge');
+            
+            card.style.transition = 'transform 0.18s ease-out, opacity 0.18s ease-out';
+            card.style.transform = isGuessed ? 'translate3d(0, -130px, 0) scale(0.95)' : 'translate3d(0, 130px, 0) scale(0.95)';
+            card.style.opacity = '0';
+
+            badge.textContent = isGuessed ? 'ВГАДАНО! +1' : 'ПРОПУЩЕНО';
+            badge.className = `pointer-events-none opacity-100 absolute inset-0 flex items-center justify-center z-20 font-black text-2xl sm:text-3xl tracking-wider uppercase ${isGuessed ? 'bg-emerald-500/20 text-emerald-700' : 'bg-rose-500/20 text-rose-700'}`;
+
+            setTimeout(() => {
+                handleWordAction(isGuessed);
+                resetCardPosition(false);
+                gameState.isAnimatingCard = false;
+            }, 175);
+        }
+
+        function resetCardPosition(animated = true) {
+            const card = document.getElementById('wordCardContainer');
+            const badge = document.getElementById('swipeOverlayBadge');
+            card.style.transition = animated ? 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease' : 'none';
+            card.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
+            card.style.opacity = '1';
+            card.style.borderColor = 'rgba(20, 184, 166, 0.2)';
+            badge.style.opacity = '0';
+        }
+
+        // Ініціалізація обробників жестів свайпу з requestAnimationFrame для 60 FPS
+        function initCardSwipeGestures() {
+            const card = document.getElementById('wordCardContainer');
+            const badge = document.getElementById('swipeOverlayBadge');
+            let startY = 0;
+            let currentDeltaY = 0;
+            let isDragging = false;
+            let rafId = null;
+            let lastVisualState = 'neutral';
+            const SWIPE_THRESHOLD = 70;
+
+            const updateCardFrame = () => {
+                rafId = null;
+                if (!isDragging) return;
+
+                const clampedY = Math.max(-170, Math.min(170, currentDeltaY));
+                const rotateDeg = (clampedY * 0.025).toFixed(2);
+                card.style.transform = `translate3d(0, ${clampedY}px, 0) rotate(${rotateDeg}deg)`;
+
+                const progress = Math.min(1, Math.abs(currentDeltaY) / SWIPE_THRESHOLD);
+
+                if (currentDeltaY < -15) {
+                    if (lastVisualState !== 'up') {
+                        lastVisualState = 'up';
+                        card.style.borderColor = 'rgb(16, 185, 129)';
+                        badge.textContent = '↑ ВГАДАНО (+1)';
+                        badge.className = 'pointer-events-none absolute inset-0 flex items-center justify-center z-20 font-black text-2xl sm:text-3xl tracking-wider uppercase bg-emerald-500/15 text-emerald-700';
+                    }
+                    badge.style.opacity = progress;
+                } else if (currentDeltaY > 15) {
+                    if (lastVisualState !== 'down') {
+                        lastVisualState = 'down';
+                        card.style.borderColor = 'rgb(244, 63, 94)';
+                        badge.textContent = '↓ ПРОПУСТИТИ';
+                        badge.className = 'pointer-events-none absolute inset-0 flex items-center justify-center z-20 font-black text-2xl sm:text-3xl tracking-wider uppercase bg-rose-500/15 text-rose-700';
+                    }
+                    badge.style.opacity = progress;
+                } else if (lastVisualState !== 'neutral') {
+                    lastVisualState = 'neutral';
+                    badge.style.opacity = 0;
+                    card.style.borderColor = 'rgba(20, 184, 166, 0.2)';
+                }
+            };
+
+            const onDragStart = (clientY) => {
+                if (gameState.isAnimatingCard) return;
+                isDragging = true;
+                startY = clientY;
+                currentDeltaY = 0;
+                lastVisualState = 'neutral';
+                card.style.transition = 'none';
+            };
+
+            const onDragMove = (clientY) => {
+                if (!isDragging) return;
+                currentDeltaY = clientY - startY;
+                if (!rafId) {
+                    rafId = requestAnimationFrame(updateCardFrame);
+                }
+            };
+
+            const onDragEnd = () => {
+                if (!isDragging) return;
+                isDragging = false;
+                if (rafId) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+
+                if (currentDeltaY <= -SWIPE_THRESHOLD) {
+                    triggerSwipeAction(true); // Вгадано
+                } else if (currentDeltaY >= SWIPE_THRESHOLD) {
+                    triggerSwipeAction(false); // Пропущено
+                } else {
+                    resetCardPosition(true);
+                }
+            };
+
+            // Touch події для мобільних пристроїв
+            card.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    onDragStart(e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            card.addEventListener('touchmove', (e) => {
+                if (isDragging && e.touches.length === 1) {
+                    e.preventDefault();
+                    onDragMove(e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            card.addEventListener('touchend', onDragEnd);
+            card.addEventListener('touchcancel', onDragEnd);
+
+            // Mouse події для десктопу
+            card.addEventListener('mousedown', (e) => {
+                onDragStart(e.clientY);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (isDragging) {
+                    onDragMove(e.clientY);
+                }
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (isDragging) {
+                    onDragEnd();
+                }
+            });
+        }
+
+        // Обробка натискання "Вгадано" або "Пропустити"
+        function handleWordAction(isGuessed) {
+            if (gameState.isLastWordPhase) {
+                // Якщо це вже останнє слово після таймера
+                if (!isGuessed) {
+                    resolveLastWord(null);
+                } else {
+                    openLastWordTeamSelector();
+                }
+                return;
+            }
+
+            playSound(isGuessed ? 'correct' : 'skip');
+            gameState.roundWords.push({
+                wordObj: gameState.currentWordObj,
+                guessed: isGuessed
+            });
+
+            updateRoundScoreUI();
+            displayCurrentWord(getNextWord());
+        }
+
+        // Фаза останнього слова після завершення часу
+        function enterLastWordPhase() {
+            gameState.isLastWordPhase = true;
+            playSound('timeup');
+            document.getElementById('lastWordBanner').classList.remove('hidden');
+            openLastWordTeamSelector();
+        }
+
+        function openLastWordTeamSelector() {
+            const modal = document.getElementById('lastWordModal');
+            document.getElementById('lastWordModalTerm').textContent = `«${gameState.currentWordObj.word}»`;
+            
+            const btnContainer = document.getElementById('lastWordTeamsButtons');
+            btnContainer.innerHTML = gameState.teams.map((team, idx) => `
+                <button onclick="resolveLastWord(${idx})" class="w-full py-3 px-4 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 font-bold transition flex items-center justify-between">
+                    <span>${escapeHtml(team.name)}</span>
+                    <span class="text-xs font-extrabold px-2 py-0.5 rounded bg-teal-200 text-teal-900">+1 бал</span>
+                </button>
+            `).join('');
+
+            modal.classList.remove('hidden');
+        }
+
+        function resolveLastWord(winnerTeamIdx) {
+            document.getElementById('lastWordModal').classList.add('hidden');
+            
+            if (winnerTeamIdx !== null) {
+                if (winnerTeamIdx === gameState.currentTeamIndex) {
+                    // Вгадала активна команда — додаємо у список раунду
+                    gameState.roundWords.push({
+                        wordObj: gameState.currentWordObj,
+                        guessed: true
+                    });
+                } else {
+                    // Вгадала інша команда — одразу нараховуємо їй +1 бал
+                    gameState.teams[winnerTeamIdx].score += 1;
+                    playSound('correct');
+                }
+            }
+            showRoundSummary();
+        }
+
+        // Екран підсумків раунду з можливістю корекції та переглядом визначення терміна
+        function showRoundSummary() {
+            const list = document.getElementById('roundWordsReviewList');
+            if (gameState.roundWords.length === 0) {
+                list.innerHTML = `<p class="text-center text-slate-400 py-6 text-sm">Жодного слова не було зіграно в цьому раунді.</p>`;
+            } else {
+                list.innerHTML = gameState.roundWords.map((item, idx) => `
+                    <div class="p-3 rounded-xl border transition ${item.guessed ? 'bg-emerald-50/70 border-emerald-200' : 'bg-rose-50/70 border-rose-200'}">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(item.wordObj.word)}</span>
+                                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/80 text-slate-500 border border-slate-200/60">${escapeHtml(item.wordObj.category)}</span>
+                                </div>
+                                <p class="text-xs text-slate-600 mt-1 leading-snug">
+                                    📖 ${escapeHtml(item.wordObj.hint)}
+                                </p>
+                            </div>
+                            <button type="button" onclick="toggleWordStatus(${idx})" class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition active:scale-95 ${item.guessed ? 'bg-emerald-500 hover:bg-emerald-600 text-white' : 'bg-rose-500 hover:bg-rose-600 text-white'}">
+                                ${item.guessed ? 'Вгадано (+1)' : `Пропущено (${gameState.penalty > 0 ? '-' + gameState.penalty : '0'})`}
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            const pts = calculateCurrentRoundPoints();
+            const ptsEl = document.getElementById('finalRoundPoints');
+            ptsEl.textContent = pts > 0 ? `+${pts}` : `${pts}`;
+            showScreen('roundSummaryScreen');
+        }
+
+        function toggleWordStatus(idx) {
+            gameState.roundWords[idx].guessed = !gameState.roundWords[idx].guessed;
+            showRoundSummary();
+        }
+
+        function confirmRoundResults() {
+            const pts = calculateCurrentRoundPoints();
+            const currentTeam = gameState.teams[gameState.currentTeamIndex];
+            currentTeam.score = Math.max(0, currentTeam.score + pts);
+
+            // Перехід до наступної команди
+            const isEndOfFullCircle = (gameState.currentTeamIndex === gameState.teams.length - 1);
+
+            if (isEndOfFullCircle) {
+                // Перевіряємо переможця в кінці кола, щоб усі команди зіграли однакову кількість раундів
+                const maxScore = Math.max(...gameState.teams.map(t => t.score));
+                if (maxScore >= gameState.winScore) {
+                    const leaders = gameState.teams.filter(t => t.score === maxScore);
+                    if (leaders.length === 1) {
+                        showVictoryScreen(leaders[0]);
+                        return;
+                    }
+                    // Якщо нічия на вершині — граємо додаткове коло!
+                }
+                gameState.roundNumber++;
+            }
+
+            gameState.currentTeamIndex = (gameState.currentTeamIndex + 1) % gameState.teams.length;
+            preparePreRoundScreen();
+        }
+
+        function showVictoryScreen(winner) {
+            playSound('win');
+            document.getElementById('winnerTeamName').textContent = winner.name;
+
+            const sorted = [...gameState.teams].sort((a, b) => b.score - a.score);
+            document.getElementById('finalStandingsList').innerHTML = sorted.map((t, i) => `
+                <div class="flex items-center justify-between py-2.5 px-4 rounded-xl ${i === 0 ? 'bg-amber-100/80 border border-amber-300 font-extrabold text-amber-950' : 'bg-white text-slate-700 font-semibold'}">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full ${i === 0 ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-600'} text-xs flex items-center justify-center font-bold">${i + 1}</span>
+                        <span>${escapeHtml(t.name)}</span>
+                    </div>
+                    <span class="font-mono-timer text-lg">${t.score} балів</span>
+                </div>
+            `).join('');
+
+            showScreen('victoryScreen');
+        }
+
+        // Модальні вікна
+        function showRulesModal() {
+            document.getElementById('rulesModal').classList.remove('hidden');
+        }
+
+        function hideRulesModal() {
+            document.getElementById('rulesModal').classList.add('hidden');
+        }
+
+        function confirmQuitGame() {
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        function resetToSetup() {
+            clearInterval(gameState.timerInterval);
+            closeConfirmModal();
+            showScreen('setupScreen');
+        }
+
+        // Запуск при завантаженні сторінки
+        window.onload = function() {
+            renderTeamsInputs();
+            initCardSwipeGestures();
+        };
+    </script>
+</body>
+</html>
